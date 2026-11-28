@@ -2,25 +2,33 @@ name: Auto Book Cult Class
 
 on:
   schedule:
-    - cron: '35 16 * * *' # 4:35 PM UTC i.e 10:05 PM IST
+    # UTC. 16:35 UTC = 10:05 PM IST. Set this a few minutes after cult.fit opens
+    # bookings for your center (GitHub can start scheduled runs several minutes late).
+    - cron: '35 16 * * *'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Find the class but do not book it'
+        type: boolean
+        default: true
 
 jobs:
   book-class:
     runs-on: ubuntu-latest
-    
+    timeout-minutes: 5
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-      
+
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
-      
+
       - name: Install dependencies
         run: bun install
-      
+
       - name: Run booking script
         env:
           CURL_COMMAND: ${{ secrets.CURL_COMMAND }}
@@ -28,5 +36,6 @@ jobs:
           PREFERRED_SLOTS: ${{ secrets.PREFERRED_SLOTS }}
           PREFERRED_WORKOUT: ${{ secrets.PREFERRED_WORKOUT }}
           ENABLE_WAITLIST: ${{ secrets.ENABLE_WAITLIST }}
+          DEBUG: ${{ secrets.DEBUG }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
         run: bun index.js
-

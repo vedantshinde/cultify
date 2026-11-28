@@ -98,7 +98,7 @@ curl 'https://www.cult.fit/api/user/cities/v2' \
 
 | Secret Name | Description | Default | Example |
 |-------------|-------------|---------|---------|
-| `PREFERRED_CENTER` | Your gym center ID | 1515 | 151 |
+| `PREFERRED_CENTER` | Your gym center ID | none (lists centers) | 151 |
 | `PREFERRED_SLOTS` | Comma-separated time slots | 07:00:00,08:00:00,09:00:00 | 18:00:00,19:00:00 |
 | `PREFERRED_WORKOUT` | Workout class name | HRX WORKOUT | DANCE FITNESS |
 | `ENABLE_WAITLIST` | Join waitlist when full | true | false |
@@ -137,7 +137,7 @@ Check if your class was booked:
 If you want to use a specific gym center:
 
 1. Keep the default configuration first
-2. Run the workflow once (it will fail but show available centers)
+2. Run the workflow once without `PREFERRED_CENTER` (it books nothing, exits with an error, and lists the centers in your schedule)
 3. Check the logs in Actions tab
 4. Look for center IDs in the output:
 
@@ -164,7 +164,7 @@ CURL_COMMAND=curl 'https://www.cult.fit/api/...' -H 'apikey: ...' -b '...' -H 'o
 
 Numeric ID of your preferred Cult.fit center.
 
-**Default:** 1515
+**Default:** none. Without it the script lists centers and books nothing.
 
 **Example:**
 ```bash
@@ -286,7 +286,7 @@ To change the schedule:
 ```yaml
 on:
   schedule:
-    - cron: '5 10 * * *'  # minute hour day month weekday (UTC)
+    - cron: '35 16 * * *'  # minute hour day month weekday (UTC) = 10:05 PM IST
 ```
 
 **Example Schedules:**
@@ -296,7 +296,7 @@ on:
 - `'0 12 * * *'` - 5:30 PM IST (noon UTC)
 - `'30 23 * * *'` - 5:00 AM IST (11:30 PM UTC)
 
-**Tip:** Cult.fit typically opens booking for next day around 10:00 AM IST.
+**Tip:** Set the cron a few minutes after cult.fit opens bookings for your center (check in the app). GitHub can start scheduled runs several minutes late.
 
 ## Expected Output
 
@@ -689,7 +689,7 @@ No, one repository = one Cult.fit account. Fork additional copies for other acco
 
 ### What time does the booking run?
 
-Default is 10:05 AM UTC (3:35 PM IST). You can customize this by editing the workflow file's cron schedule.
+Default is 4:35 PM UTC (10:05 PM IST). You can customize this by editing the workflow file's cron schedule.
 
 ## Support
 
