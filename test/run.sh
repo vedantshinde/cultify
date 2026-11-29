@@ -21,7 +21,7 @@ check() {
     fi
 }
 
-check "no center: lists centers, books nothing" 1 '"151"' "MOCK POST" -- CURL_COMMAND="$CHROME" MOCK_SCENARIO=available
+check "no center: lists centers, books nothing" 1 "151  Cult Test Center  [indiranagar]" "MOCK POST" -- CURL_COMMAND="$CHROME" MOCK_SCENARIO=available
 check "books preferred center, not other center"  0 "MOCK POST /api/cult/class/3/book" "class/1/" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=available
 check "dry run books nothing"                     0 "DRY RUN: would book class 3" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 DRY_RUN=true
 check "slots with spaces, lowercase workout"      0 "MOCK POST /api/cult/class/3/book" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_SLOTS="07:00:00, 08:00:00" PREFERRED_WORKOUT="hrx workout"
@@ -34,11 +34,14 @@ check "Firefox-style Cookie header parsed"        0 "MOCK POST /api/cult/class/3
 check "multi-line paste parsed"                   0 "MOCK POST /api/cult/class/3/book" "" -- CURL_COMMAND="$MULTILINE" PREFERRED_CENTER=151
 check "no cookies fails before any request"       1 "has no cookies" "MOCK POST" -- CURL_COMMAND="curl 'https://www.cult.fit/x' -H 'apikey: k'" PREFERRED_CENTER=151
 check "debug lists classes"                       0 "[DEBUG]   - HRX WORKOUT: AVAILABLE" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 DEBUG=true DRY_RUN=true
-check "range picks earliest slot in range"       0 "MOCK POST /api/cult/class/5/book" "class/6/" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_SLOTS="17:30:00-23:00:00"
+check "range skips nearby-center class at 17:30"  0 "MOCK POST /api/cult/class/5/book" "class/7/" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_SLOTS="17:30:00-23:00:00"
 check "weekday filter allows WED"                 0 "MOCK POST /api/cult/class/5/book" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_SLOTS="17:30-23:00" PREFERRED_DAYS="MON,TUE,WED,THU,FRI"
 check "weekday filter skips non-matching day"     0 "WED is not in PREFERRED_DAYS" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_DAYS="SAT,SUN"
 check "bad weekday rejected"                      1 "unknown day" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_DAYS="MONDAYY,XYZ"
 check "waits for new day before booking"          0 "Booking for 2026-12-02" "Booking for 2026-12-01" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=opening WAIT_FOR_NEW_DAY=true WINDOW_OPEN=23:59:59 WAIT_UNTIL=23:59:59 WAIT_LEAD_MINUTES=1440 POLL_SECONDS=0.05
 check "no wait outside the window"                0 "Booking for 2026-12-01" "Waiting" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=opening WAIT_FOR_NEW_DAY=false
+check "signed-out cookies fail before booking"   1 "Login Required" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=anon
+check "no membership warns"                       0 "no active membership" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=nomember DRY_RUN=true
+check "center with no matching classes"           1 "No bookable HRX WORKOUT" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=42
 
 exit $fail

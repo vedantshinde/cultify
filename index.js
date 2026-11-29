@@ -3,7 +3,11 @@ const config = require('./config');
 
 const CURE_FIT_HOST = "www.cult.fit";
 const URI = {
-    GET_CLASSES: "/api/cult/classes/v2?productType=FITNESS",
+    // Per-center schedule, the same request cult.fit's own booking page makes.
+    // (classes/v2 ignores the center and returns centers near a fixed city point.)
+    CENTER_CLASSES: id => `/api/cult/classes?center=${encodeURIComponent(id)}`,
+    CENTERS: "/api/cult/center",
+    USER_STATUS: "/api/user/status",
     BOOK_CLASS: id => `/api/cult/class/${id}/book`
 };
 
@@ -38,28 +42,35 @@ function allCenterClasses(day) {
     return out;
 }
 
-// Build { centerId: { centerName } } from whatever the classes response carries.
-function listCenters(classes) {
-    const centers = {};
-    // Any top-level map keyed by id whose values carry a center name.
-    for (const value of Object.values(classes || {})) {
-        if (value && typeof value === 'object' && !Array.isArray(value)) {
-            for (const [id, v] of Object.entries(value)) {
-                if (/^\d+$/.test(id) && v && typeof v === 'object' && (v.centerName || v.name) && (v.centerName || v.locality || v.address || v.id == id)) {
-                    centers[id] = { centerName: v.centerName || v.name };
-                }
-            }
-        }
+async function listCenters() {
+    const raw = await makeAPICall(URI.CENTERS, 'GET');
+    const arr = Array.isArray(raw) ? raw : (raw && (raw.centers || Object.values(raw).find(Array.isArray))) || [];
+    return arr
+        .filter(c => c && c.id != null)
+        .map(c => ({ id: c.id, name: String(c.name || c.centerName || '').trim(), area: (String(c.action || '').split('/')[3] || '') }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// Fails fast if the cookies are not a signed-in session (cult.fit serves schedules to anyone).
+async function checkLogin() {
+    let st;
+    try {
+        st = await makeAPICall(URI.USER_STATUS, 'POST', {});
+    } catch (e) {
+        if (e.status === 401 || e.status === 403) throw e;
+        console.log(`Warning: could not check login status (${e.message}). Continuing.`);
+        return;
     }
-    // Centers that appear in the timetable itself.
-    for (const day of Object.values(classes.classByDateMap || {})) {
-        for (const { center } of allCenterClasses(day)) {
-            if (center.centerId != null && !centers[center.centerId]) {
-                centers[center.centerId] = { centerName: center.centerName || center.name || center.centerDisplayName || "(name not in response)" };
-            }
-        }
+    const user = st && st.user;
+    if (!user || user.isNotLoggedIn === true || String(user.userId) === '0') {
+        const err = new Error("Login Required: CURL_COMMAND is not a signed-in cult.fit session.");
+        err.status = 401;
+        throw err;
     }
-    return centers;
+    console.log("Logged in to cult.fit.");
+    if (st.activeMembershipPresent === false) {
+        console.log("Warning: cult.fit reports no active membership on this account. Booking may fail.");
+    }
 }
 
 function hasBookingForDate(day) {
@@ -101,7 +112,25 @@ function checkSchedule(classes) {
     return classes;
 }
 
-const fetchClasses = async () => checkSchedule(await makeAPICall(URI.GET_CLASSES, 'GET'));
+// Convert the per-center response ({ classByDateList: [{ id, classByTimeList: [{ id, classes, nearbyCenters }] }] })
+// into the { days, classByDateMap: { date: { classByTimeList: [{ id, centerWiseClasses }] } } } shape used below.
+// Classes at "nearby" centers are dropped: we only book at PREFERRED_CENTER.
+function normalizeCenterSchedule(r) {
+    if (!r || typeof r !== 'object' || !Array.isArray(r.classByDateList)) return r;
+    const classByDateMap = {};
+    for (const d of r.classByDateList) {
+        classByDateMap[d.id] = {
+            classByTimeList: (d.classByTimeList || []).map(t => ({
+                id: t.id,
+                centerWiseClasses: [{ centerId: PREFERRED_CENTER, classes: t.classes || [] }]
+            }))
+        };
+    }
+    return { days: r.days, classByDateMap, title: r.title };
+}
+
+const fetchClasses = async () =>
+    checkSchedule(normalizeCenterSchedule(await makeAPICall(URI.CENTER_CLASSES(PREFERRED_CENTER), 'GET')));
 
 // If we're just before the window opens, wait for the newly opened day to show up.
 async function waitForNewDay(classes) {
@@ -167,17 +196,19 @@ async function makeAPICall(path, method, body) {
 }
 
 async function main() {
-    let classes = await fetchClasses();
-    debug("Top-level keys:", Object.keys(classes));
-    debug("Days:", classes.days.map(d => d.id).join(', '));
+    await checkLogin();
 
     if (PREFERRED_CENTER == null || Number.isNaN(PREFERRED_CENTER)) {
-        console.log("PREFERRED_CENTER is not set. Centers in your schedule:");
-        console.log(JSON.stringify(listCenters(classes), null, 2));
+        const centers = await listCenters();
+        console.log("PREFERRED_CENTER is not set. cult.fit centers (ID  name  [area]):");
+        for (const c of centers) console.log(`${String(c.id).padStart(5)}  ${c.name}${c.area ? `  [${c.area}]` : ''}`);
         console.log("Add the PREFERRED_CENTER secret with your center's ID, then run again. Nothing was booked.");
         process.exitCode = 1;
         return;
     }
+
+    let classes = await fetchClasses();
+    debug("Schedule:", classes.title || '', "days:", classes.days.map(d => d.id).join(', '));
 
     classes = await waitForNewDay(classes);
 
