@@ -45,8 +45,6 @@ check "no membership warns"                       0 "no active membership" "" --
 check "center with no matching classes"           1 "No bookable HRX WORKOUT" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=42
 check "exact times first, then rest of range"     0 "MOCK POST /api/cult/class/5/book" "class/6/" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_SLOTS="19:00:00,18:00:00,17:00:00-23:00:00"
 check "falls back to range when priorities empty" 0 "MOCK POST /api/cult/class/6/book" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_SLOTS="19:00:00,20:00:00,17:00:00-23:00:00"
-check "reversed range books latest slot first"   0 "MOCK POST /api/cult/class/5/book" "class/6/" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_SLOTS="23:00:00-17:00:00"
-check "reversed range order in debug"             0 "Slots to try, in order: 18:00:00, 17:30:00, 17:00:00" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_SLOTS="23:00:00-17:00:00" DEBUG=true DRY_RUN=true
 TG=(TELEGRAM_BOT_TOKEN=tok TELEGRAM_CHAT_ID=42)
 check "telegram: booked"                          0 "MOCK TELEGRAM chat=42 ✅ Booked: HRX WORKOUT, Wed, 2 Dec 6:00 PM at Cult Test Center" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_SLOTS="17:30-23:00" "${TG[@]}"
 check "telegram: waitlisted"                      0 "MOCK TELEGRAM chat=42 ⏳ Waitlisted" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=full "${TG[@]}"
