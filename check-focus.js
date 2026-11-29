@@ -120,6 +120,18 @@ async function main() {
     const where = String((sched && sched.title) || `center ${CENTER}`).trim();
     console.log(`Blocked focus: ${BLOCKED.join(', ')}. Upcoming bookings at ${where}: ${upcoming.length}`);
 
+    // SAMPLE=true: send what a warning looks like, using your next booking and a made-up focus.
+    if (/^(1|true|yes)$/i.test(process.env.SAMPLE || '')) {
+        const c = upcoming[0] || { workoutName: 'HRX WORKOUT', date: new Date(nowMs() + 86400e3 + 5.5 * 3600e3).toISOString().slice(0, 10), startTime: '19:00:00', id: '0' };
+        const focus = BLOCKED[0].replace(/\b\w/g, ch => ch.toUpperCase());
+        const deadline = c.id !== '0' ? await cancelBy(c) : classMs(c.date, c.startTime) - 60 * 60e3;
+        const text = `🧪 SAMPLE (not a real warning; this class's plan isn't checked)\n` +
+            `⚠️ ${focus} day: ${c.workoutName}, ${pretty(c.date, c.startTime)} at ${where}.\n` +
+            `Cancel in the cult.fit app by ${pretty12(istTime(deadline))} if you want to skip it.\nMoves: Bench Press, Bent-over Row, Push-ups`;
+        console.log(await telegram(text) ? "Sample warning sent." : "Sample warning NOT sent.");
+        return;
+    }
+
     const state = loadState();
     let warned = 0;
     for (const c of upcoming) {

@@ -75,6 +75,8 @@ check "focus: no bookings, nothing sent"          0 "Upcoming bookings at Cult T
 check "focus: not configured does nothing"        0 "BLOCKED_FOCUS is not set" "MOCK TELEGRAM" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=booked "${TG[@]}"
 check "focus: expired login fails"                1 "Login Required" "MOCK TELEGRAM" -- "${F[@]}" MOCK_SCENARIO=anon
 check "focus: never books or cancels"             0 "Sent 1 warning" "MOCK POST" -- "${F[@]}" FOCUS_STATE_FILE="$STATE.9"
+check "focus: sample message"                    0 "MOCK TELEGRAM chat=42 🧪 SAMPLE (not a real warning; this class's plan isn't checked) | ⚠️ Back day: Yoga, Wed, 2 Dec 8:00 AM at Cult Test Center. | Cancel in the cult.fit app by 7:00 AM" "" -- "${F[@]}" SAMPLE=true MOCK_FOCUS=Legs FOCUS_STATE_FILE="$STATE.10"
+check "focus: sample without bookings"            0 "🧪 SAMPLE" "MOCK POST" -- "${F[@]}" SAMPLE=true MOCK_SCENARIO=available FOCUS_STATE_FILE="$STATE.11"
 unset SCRIPT
 
 exit $fail

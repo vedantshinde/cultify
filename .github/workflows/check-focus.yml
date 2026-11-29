@@ -8,6 +8,11 @@ on:
     # free-cancel deadline (60 min before class) for classes from 4 PM onward.
     - cron: '30 6,9 * * *'
   workflow_dispatch:
+    inputs:
+      sample:
+        description: 'Send a sample warning to Telegram (checks nothing)'
+        type: boolean
+        default: false
 
 jobs:
   check-focus:
@@ -41,6 +46,7 @@ jobs:
           BLOCKED_FOCUS: ${{ secrets.BLOCKED_FOCUS }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SAMPLE: ${{ github.event_name == 'workflow_dispatch' && inputs.sample && 'true' || 'false' }}
         run: bun check-focus.js
 
       - name: Save warning history
