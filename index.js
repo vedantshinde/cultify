@@ -80,7 +80,8 @@ function hasBookingForDate(day) {
 }
 
 // PREFERRED_SLOTS entries are exact times ("18:00:00") or ranges ("17:30:00-21:00:00").
-// A range expands to every slot the day has within it, earliest first.
+// A range expands to every slot the day has within it, earliest first; write it
+// backwards ("21:00:00-17:30:00") to try the latest slot first.
 function expandSlots(day) {
     const toSec = t => { const [h, m, s] = String(t).split(':').map(Number); return h * 3600 + m * 60 + (s || 0); };
     const dayTimes = [...new Set(((day && day.classByTimeList) || []).map(t => t.id))]
@@ -88,9 +89,12 @@ function expandSlots(day) {
     const out = [];
     for (const entry of PREFERRED_SLOTS) {
         const range = /^(\d{1,2}:\d{2}(?::\d{2})?)\s*-\s*(\d{1,2}:\d{2}(?::\d{2})?)$/.exec(entry);
-        const times = range
-            ? dayTimes.filter(t => toSec(t) >= toSec(range[1]) && toSec(t) <= toSec(range[2]))
-            : [entry];
+        let times = [entry];
+        if (range) {
+            const [a, b] = [toSec(range[1]), toSec(range[2])];
+            times = dayTimes.filter(t => toSec(t) >= Math.min(a, b) && toSec(t) <= Math.max(a, b));
+            if (a > b) times.reverse();   // "23:00:00-17:30:00" = latest first
+        }
         for (const t of times) if (!out.includes(t)) out.push(t);
     }
     return out;

@@ -105,7 +105,7 @@ curl 'https://www.cult.fit/api/user/cities/v2' \
 | `PREFERRED_DAYS` | Only book classes on these days | every day | MON,TUE,WED,THU,FRI |
 | `PREFERRED_CITY` | Adds a city cookie if GitHub's servers get a location error | none | Bangalore |
 
-`PREFERRED_SLOTS` also accepts ranges such as `17:30:00-23:00:00`: every slot in the range is tried, earliest first.
+`PREFERRED_SLOTS` also accepts ranges such as `17:30:00-23:00:00`: every slot in the range is tried, earliest first. Write it backwards (`23:00:00-17:30:00`) to try the latest slot first.
 
 The scheduled run starts at 9:50 PM IST and waits until cult.fit opens the next day's classes (~10:00 PM IST) before booking.
 
