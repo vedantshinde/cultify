@@ -88,8 +88,10 @@ function expandSlots(day) {
     const out = [];
     for (const entry of PREFERRED_SLOTS) {
         const range = /^(\d{1,2}:\d{2}(?::\d{2})?)\s*-\s*(\d{1,2}:\d{2}(?::\d{2})?)$/.exec(entry);
+        // A range written backwards ("23:00:00-17:30:00") covers the same times, still earliest first.
+        const [lo, hi] = range ? [toSec(range[1]), toSec(range[2])].sort((a, b) => a - b) : [];
         const times = range
-            ? dayTimes.filter(t => toSec(t) >= toSec(range[1]) && toSec(t) <= toSec(range[2]))
+            ? dayTimes.filter(t => toSec(t) >= lo && toSec(t) <= hi)
             : [entry];
         for (const t of times) if (!out.includes(t)) out.push(t);
     }

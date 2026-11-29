@@ -48,6 +48,7 @@ check "falls back to range when priorities empty" 0 "MOCK POST /api/cult/class/6
 check "seat later beats waitlist at top priority" 0 "MOCK POST /api/cult/class/6/book" "class/3/" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=full PREFERRED_SLOTS="08:00:00,17:00:00-23:00:00"
 check "logs skipped waitlist"                     0 "Skipping waitlist at 08:00:00: a seat is free at 17:00:00" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=full PREFERRED_SLOTS="08:00:00,17:00:00-23:00:00" DRY_RUN=true
 check "waitlist used when no seat anywhere"       0 "MOCK POST /api/cult/class/3/book" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=full PREFERRED_SLOTS="08:00:00,09:00:00"
+check "backwards range still matches"          0 "MOCK POST /api/cult/class/6/book" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_SLOTS="23:00:00-17:00:00"
 check "target date: books that day"              0 "MOCK POST /api/cult/class/5/book" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 TARGET_DATE=2026-12-02 PREFERRED_SLOTS="17:30-23:00"
 check "target date: ignores PREFERRED_DAYS"       0 "MOCK POST /api/cult/class/3/book" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 TARGET_DATE=2026-12-02 PREFERRED_DAYS=SAT
 check "target date: older day, not the newest"    1 "No bookable HRX WORKOUT class at your slots on 2026-12-01" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 TARGET_DATE=2026-12-01
