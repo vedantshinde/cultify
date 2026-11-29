@@ -7,7 +7,7 @@
 //   www.cult.fit/api/cult/classes?center=N        -> your booked classes (state BOOKED)
 //   www.cult.fit/api/cult/class/{id}              -> dropoutStartTime (free-cancel deadline)
 //   next.cult.fit/fitness/class-details?classId=  -> WOD_INFO_WIDGET_V2.focus, e.g. "Legs"
-// Plans are usually published about a day before the class.
+// Plans are usually published about a day before the class. Runs at 12 PM and 3 PM IST.
 const fs = require('fs');
 const path = require('path');
 const config = require('./config');

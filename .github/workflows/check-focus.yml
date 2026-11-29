@@ -2,10 +2,11 @@ name: Check Class Focus
 
 on:
   schedule:
-    # UTC. 02:30, 06:30, 10:30, 14:30 UTC = 8 AM, 12 PM, 4 PM, 8 PM IST.
-    # cult.fit publishes each class's workout plan about a day ahead; several checks
-    # catch it before the free-cancel deadline (60 min before class).
-    - cron: '30 2,6,10,14 * * *'
+    # UTC. 06:30 and 09:30 UTC = 12 PM and 3 PM IST.
+    # cult.fit publishes each class's workout plan about a day ahead. The 12 PM run catches
+    # tomorrow's plan; the 3 PM run is a same-day backup that still lands before the
+    # free-cancel deadline (60 min before class) for classes from 4 PM onward.
+    - cron: '30 6,9 * * *'
   workflow_dispatch:
 
 jobs:
