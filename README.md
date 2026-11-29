@@ -105,9 +105,9 @@ curl 'https://www.cult.fit/api/user/cities/v2' \
 | `PREFERRED_DAYS` | Only book classes on these days | every day | MON,TUE,WED,THU,FRI |
 | `PREFERRED_CITY` | Adds a city cookie if GitHub's servers get a location error | none | Bangalore |
 
-`PREFERRED_SLOTS` also accepts ranges such as `17:30:00-23:00:00`: every slot in the range is tried, earliest first. Write it backwards (`23:00:00-17:30:00`) to try the latest slot first.
+`PREFERRED_SLOTS` also accepts ranges such as `17:30:00-23:00:00`: every slot in the range is tried, earliest first. A range written backwards (`23:00:00-17:30:00`) means the same thing.
 
-The scheduled run starts at 9:50 PM IST and waits until cult.fit opens the next day's classes (~10:00 PM IST) before booking.
+The nightly run starts at 9:55 PM IST and waits until cult.fit opens the next day's classes (~10:00 PM IST) before booking. GitHub's own schedule is currently hours late, so the run is started by an external cron service: see [Starting the nightly run on time](#starting-the-nightly-run-on-time).
 
 **Part B: Enable GitHub Actions**
 
@@ -280,29 +280,37 @@ Use debug mode to troubleshoot:
 - Waitlist information
 - Filtering logic
 
-## Customizing Schedule
+## Starting the nightly run on time
 
-The workflow runs at **10:05 PM IST** daily by default.
+Since late August 2026, GitHub has been starting scheduled runs hours late and sometimes skipping them. Forks using this 10 PM slot have started 2 to 10.5 hours late (median about 5 hours) since October. Reports: [#207346](https://github.com/orgs/community/discussions/207346), [#211421](https://github.com/orgs/community/discussions/211421). By then the good slots may be gone. Runs started through the API (`workflow_dispatch`) begin within seconds, so a free external cron service starts the nightly run instead.
 
-To change the schedule:
+**1. Create a GitHub token that can only start workflows in this repo**
 
-1. Edit `.github/workflows/book-class.yml` in your forked repository
-2. Modify the cron expression:
+1. GitHub, then **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
+2. Name: `cultify cron`. Expiration: up to 1 year. Put a reminder in your calendar.
+3. Repository access: **Only select repositories**, then your `cultify` fork.
+4. Permissions, Repositories: **Actions → Read and write**. Leave everything else at No access.
+5. Generate it and copy it. You paste it only into cron-job.org (step 2), never anywhere else.
 
-```yaml
-on:
-  schedule:
-    - cron: '35 16 * * *'  # minute hour day month weekday (UTC) = 10:05 PM IST
-```
+**2. Create the cron job on [cron-job.org](https://cron-job.org)** (free account)
 
-**Example Schedules:**
+1. **Create cronjob**. Title: `cultify nightly booking`.
+2. URL: `https://api.github.com/repos/<your-user>/cultify/actions/workflows/book-class.yml/dispatches`
+3. Execution schedule: **Every day at 21:55**, and set the time zone to **Asia/Kolkata**.
+4. **Advanced** tab:
+   - Request method: **POST**
+   - Headers:
+     - `Accept`: `application/vnd.github+json`
+     - `Authorization`: `Bearer <your token>`
+     - `X-GitHub-Api-Version`: `2022-11-28`
+     - `Content-Type`: `application/json`
+   - Request body: `{"ref":"master","inputs":{"dry_run":"false","wait_for_opening":"true"}}`
+5. **Notifications**: turn on "execution of the cronjob fails". The token expiring is the most likely failure.
+6. Save, then use **Test run** once. A successful call returns **HTTP 204** with an empty body, and a new run appears in the Actions tab. If you test outside 9:15–10:00 PM it books straight away, so use it only when that's fine, or test with `"dry_run":"true"`.
 
-- `'35 4 * * *'` - 10:05 AM IST (4:35 AM UTC)
-- `'0 0 * * *'` - 5:30 AM IST (midnight UTC)
-- `'0 12 * * *'` - 5:30 PM IST (noon UTC)
-- `'30 23 * * *'` - 5:00 AM IST (11:30 PM UTC)
+The run waits for the opening (up to 10:20 PM IST), books, and sends the Telegram message.
 
-**Tip:** Set the cron a few minutes after cult.fit opens bookings for your center (check in the app). GitHub can start scheduled runs several minutes late.
+**Fallback.** The workflow's own GitHub schedule (`20 16 * * *`, 9:50 PM IST) is kept as a safety net. It will usually start hours late. When it finds you already have a class that day it does nothing and stays silent. If the external trigger failed, it still books whatever is left. One side effect: if you cancel a class the same night it was booked, before the late run starts, the late run books it again.
 
 ## Expected Output
 
@@ -695,7 +703,7 @@ No, one repository = one Cult.fit account. Fork additional copies for other acco
 
 ### What time does the booking run?
 
-Default is 4:35 PM UTC (10:05 PM IST). You can customize this by editing the workflow file's cron schedule.
+The nightly run is started at 9:55 PM IST by an external cron service. See [Starting the nightly run on time](#starting-the-nightly-run-on-time).
 
 ## Support
 

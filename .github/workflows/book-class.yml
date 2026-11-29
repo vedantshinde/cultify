@@ -2,23 +2,22 @@ name: Auto Book Cult Class
 
 on:
   schedule:
-    # UTC. 16:20 UTC = 9:50 PM IST. cult.fit opens the next day's classes at ~10:00 PM IST.
-    # Starting early lets the script wait for the opening (see WAIT_FOR_NEW_DAY) despite
-    # GitHub often starting scheduled runs several minutes late.
+    # Fallback only. Since late August 2026 GitHub has started scheduled runs hours late
+    # (5-10 h for this slot) and sometimes skips them, so an external cron service starts
+    # the real nightly run at 9:55 PM IST through workflow_dispatch (see README,
+    # "Starting the nightly run on time"). If that ever fails, this late run still books
+    # the class if seats remain; it stays silent when you already have a class that day.
     - cron: '20 16 * * *'
-    # Backups. GitHub sometimes skips or badly delays a scheduled run (it skipped the first
-    # night entirely). Each run books only if you have no class that day yet, so these are
-    # harmless when the first run worked: 10:05 PM, 10:40 PM, 12:10 AM and 7:30 AM IST.
-    - cron: '35 16 * * *'
-    - cron: '10 17 * * *'
-    - cron: '40 18 * * *'
-    - cron: '0 2 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
         description: 'Find the class but do not book it'
         type: boolean
         default: true
+      wait_for_opening:
+        description: 'Wait for the next day to open (~10 PM IST) before booking'
+        type: boolean
+        default: false
       date:
         description: 'Book this date instead of the newest day (YYYY-MM-DD, optional)'
         type: string
@@ -53,7 +52,7 @@ jobs:
           DEBUG: ${{ secrets.DEBUG }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          WAIT_FOR_NEW_DAY: ${{ github.event_name == 'schedule' && 'true' || 'false' }}
+          WAIT_FOR_NEW_DAY: ${{ (github.event_name == 'schedule' || inputs.wait_for_opening) && 'true' || 'false' }}
           TARGET_DATE: ${{ github.event_name == 'workflow_dispatch' && inputs.date || '' }}
           QUIET_IF_BOOKED: ${{ github.event_name == 'schedule' && 'true' || 'false' }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
