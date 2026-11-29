@@ -61,6 +61,8 @@ check "telegram: waitlisted"                      0 "MOCK TELEGRAM chat=42 ⏳ W
 check "telegram: dry run labelled as test"        0 "MOCK TELEGRAM chat=42 🧪 Test run (nothing booked)" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 DRY_RUN=true "${TG[@]}"
 check "telegram: login expired"                   1 "MOCK TELEGRAM chat=42 🔑 Not booked: your cult.fit login expired" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=anon "${TG[@]}"
 check "telegram: no class"                        1 "MOCK TELEGRAM chat=42 ❌ Not booked" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=42 "${TG[@]}"
+check "telegram: already booked tells you"         0 "MOCK TELEGRAM chat=42 ℹ️ You already have a class" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=booked "${TG[@]}"
+check "telegram: backup run stays quiet if booked" 0 "Already booked" "MOCK TELEGRAM" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=booked QUIET_IF_BOOKED=true "${TG[@]}"
 check "telegram: run link included"               0 "| https://github.com/me/cultify/actions/runs/77" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 DRY_RUN=true GITHUB_RUN_ID=77 GITHUB_REPOSITORY=me/cultify "${TG[@]}"
 check "telegram: quiet on skipped weekend"        0 "not in PREFERRED_DAYS" "MOCK TELEGRAM" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_DAYS=SAT "${TG[@]}"
 check "telegram: not configured sends nothing"    0 "Class booked successfully" "MOCK TELEGRAM" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151

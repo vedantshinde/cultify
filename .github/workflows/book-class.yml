@@ -6,6 +6,13 @@ on:
     # Starting early lets the script wait for the opening (see WAIT_FOR_NEW_DAY) despite
     # GitHub often starting scheduled runs several minutes late.
     - cron: '20 16 * * *'
+    # Backups. GitHub sometimes skips or badly delays a scheduled run (it skipped the first
+    # night entirely). Each run books only if you have no class that day yet, so these are
+    # harmless when the first run worked: 10:05 PM, 10:40 PM, 12:10 AM and 7:30 AM IST.
+    - cron: '35 16 * * *'
+    - cron: '10 17 * * *'
+    - cron: '40 18 * * *'
+    - cron: '0 2 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -48,5 +55,6 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           WAIT_FOR_NEW_DAY: ${{ github.event_name == 'schedule' && 'true' || 'false' }}
           TARGET_DATE: ${{ github.event_name == 'workflow_dispatch' && inputs.date || '' }}
+          QUIET_IF_BOOKED: ${{ github.event_name == 'schedule' && 'true' || 'false' }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
         run: bun index.js

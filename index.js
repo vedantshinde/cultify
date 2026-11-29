@@ -268,7 +268,8 @@ async function main() {
 
     if (hasBookingForDate(day)) {
         console.log(`Already booked on ${date}. Skipping.`);
-        setReport(`ℹ️ You already have a class on ${prettyDate(date)}, so cultify didn't book another.`);
+        // Backup scheduled runs find the class an earlier run booked; don't message about that.
+        if (!/^(1|true|yes)$/i.test((process.env.QUIET_IF_BOOKED || "").trim())) setReport(`ℹ️ You already have a class on ${prettyDate(date)}, so cultify didn't book another.`);
         return;
     }
 
