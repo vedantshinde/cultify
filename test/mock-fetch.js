@@ -41,6 +41,11 @@ const reply = (status, obj) => new Response(JSON.stringify(obj), { status, heade
 
 global.fetch = async (url, opts) => {
     const u = new URL(url);
+    if (u.hostname === 'api.telegram.org') {
+        const body = JSON.parse(opts.body);
+        console.log(`MOCK TELEGRAM chat=${body.chat_id} ${body.text.replace(/\n/g, ' | ')}`);
+        return reply(u.pathname.includes('botBADTOKEN') ? 401 : 200, { ok: true });
+    }
     const cookie = opts.headers.Cookie || '';
     if (scenario === 'expired' || !cookie.includes('at=TESTTOKEN')) return reply(401, { message: 'Login Required!' });
 

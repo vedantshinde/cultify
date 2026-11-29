@@ -195,6 +195,41 @@ async function makeAPICall(path, method, body) {
     return data;
 }
 
+// ---- Telegram notification ------------------------------------------------
+// Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID secrets to get a message after each run.
+let report = null;   // { text } — the one-line outcome to send; null = stay quiet
+const setReport = text => { report = { text }; };
+
+function prettyDate(date) {
+    const d = new Date(`${date}T00:00:00Z`);
+    return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
+function prettyTime(t) {
+    const [h, m] = String(t).split(':').map(Number);
+    return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+async function notify() {
+    const token = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+    const chatId = (process.env.TELEGRAM_CHAT_ID || '').trim();
+    if (!report || !token || !chatId) return;
+    let text = report.text;
+    if (process.env.GITHUB_RUN_ID && process.env.GITHUB_REPOSITORY) {
+        text += `\n${process.env.GITHUB_SERVER_URL || 'https://github.com'}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;
+    }
+    try {
+        const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true })
+        });
+        if (!r.ok) console.log(`Warning: Telegram notification failed (HTTP ${r.status}). Check TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.`);
+        else console.log("Sent Telegram notification.");
+    } catch (e) {
+        console.log(`Warning: Telegram notification failed (${e.message}).`);
+    }
+}
+
 async function main() {
     await checkLogin();
 
@@ -203,6 +238,7 @@ async function main() {
         console.log("PREFERRED_CENTER is not set. cult.fit centers (ID  name  [area]):");
         for (const c of centers) console.log(`${String(c.id).padStart(5)}  ${c.name}${c.area ? `  [${c.area}]` : ''}`);
         console.log("Add the PREFERRED_CENTER secret with your center's ID, then run again. Nothing was booked.");
+        setReport("⚠️ cultify: PREFERRED_CENTER is not set, so nothing was booked.");
         process.exitCode = 1;
         return;
     }
@@ -214,6 +250,7 @@ async function main() {
 
     const date = lastDay(classes);
     const day = classes.classByDateMap[date];
+    const where = String(classes.title || `center ${PREFERRED_CENTER}`).trim();
     const weekday = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][new Date(`${date}T00:00:00Z`).getUTCDay()];
     console.log(`Booking for ${date} (${weekday}) at center ${PREFERRED_CENTER}: ${PREFERRED_WORKOUT}, slots ${PREFERRED_SLOTS.join(', ')}, waitlist ${ENABLE_WAITLIST ? 'on' : 'off'}`);
 
@@ -226,6 +263,7 @@ async function main() {
 
     if (hasBookingForDate(day)) {
         console.log(`Already booked on ${date}. Skipping.`);
+        setReport(`ℹ️ You already have a class on ${prettyDate(date)}, so cultify didn't book another.`);
         return;
     }
 
@@ -244,12 +282,21 @@ async function main() {
             console.log(`Found ${c.workoutName} at ${slot} on ${date}: ${c.availableSeats} seats available`);
         }
 
+        const what = `${c.workoutName}, ${prettyDate(date)} ${prettyTime(slot)} at ${where}`;
         if (config.dryRun) {
             console.log(`DRY RUN: would book class ${c.id}. Nothing was booked.`);
+            setReport(`🧪 Test run (nothing booked): would book ${what}`);
             return;
         }
         await makeAPICall(URI.BOOK_CLASS(c.id), 'POST', {});
-        console.log(c.state === 'WAITLIST_AVAILABLE' ? "Joined waitlist successfully!" : "Class booked successfully!");
+        if (c.state === 'WAITLIST_AVAILABLE') {
+            const n = (c.waitlistInfo && c.waitlistInfo.waitlistedUserCount) || 0;
+            console.log("Joined waitlist successfully!");
+            setReport(`⏳ Waitlisted: ${what} (${n} ahead of you). cult.fit will tell you if a seat opens.`);
+        } else {
+            console.log("Class booked successfully!");
+            setReport(`✅ Booked: ${what}`);
+        }
         return;
     }
 
@@ -258,6 +305,7 @@ async function main() {
         .flatMap(x => (x.center.classes || []).map(c => c.workoutName)))];
     console.log(`No bookable ${PREFERRED_WORKOUT} class at your slots on ${date}.`);
     console.log(`Workouts at center ${PREFERRED_CENTER} that day: ${names.length ? names.join(', ') : '(none; check PREFERRED_CENTER)'}`);
+    setReport(`❌ Not booked: no ${PREFERRED_WORKOUT} class with ${ENABLE_WAITLIST ? 'a seat or waitlist' : 'a free seat'} at ${where} on ${prettyDate(date)} in your times. Book manually if you still want to go.`);
     process.exitCode = 1;
 }
 
@@ -265,7 +313,10 @@ main().catch(error => {
     const msg = String(error && error.message || error);
     if (error && (error.status === 401 || error.status === 403) || /login required/i.test(msg)) {
         console.error("Login Required: your cult.fit session expired. Copy a fresh cURL and update the CURL_COMMAND secret.");
+        setReport("🔑 Not booked: your cult.fit login expired. Copy a fresh cURL and update the CURL_COMMAND secret.");
+    } else {
+        setReport(`⚠️ Not booked: ${msg.slice(0, 300)}`);
     }
     console.error("Booking failed:", msg);
     process.exitCode = 1;
-});
+}).finally(notify);

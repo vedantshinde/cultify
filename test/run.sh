@@ -43,5 +43,15 @@ check "no wait outside the window"                0 "Booking for 2026-12-01" "Wa
 check "signed-out cookies fail before booking"   1 "Login Required" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=anon
 check "no membership warns"                       0 "no active membership" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=nomember DRY_RUN=true
 check "center with no matching classes"           1 "No bookable HRX WORKOUT" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=42
+TG=(TELEGRAM_BOT_TOKEN=tok TELEGRAM_CHAT_ID=42)
+check "telegram: booked"                          0 "MOCK TELEGRAM chat=42 ✅ Booked: HRX WORKOUT, Wed, 2 Dec 6:00 PM at Cult Test Center" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_SLOTS="17:30-23:00" "${TG[@]}"
+check "telegram: waitlisted"                      0 "MOCK TELEGRAM chat=42 ⏳ Waitlisted" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=full "${TG[@]}"
+check "telegram: dry run labelled as test"        0 "MOCK TELEGRAM chat=42 🧪 Test run (nothing booked)" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 DRY_RUN=true "${TG[@]}"
+check "telegram: login expired"                   1 "MOCK TELEGRAM chat=42 🔑 Not booked: your cult.fit login expired" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=anon "${TG[@]}"
+check "telegram: no class"                        1 "MOCK TELEGRAM chat=42 ❌ Not booked" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=42 "${TG[@]}"
+check "telegram: run link included"               0 "| https://github.com/me/cultify/actions/runs/77" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 DRY_RUN=true GITHUB_RUN_ID=77 GITHUB_REPOSITORY=me/cultify "${TG[@]}"
+check "telegram: quiet on skipped weekend"        0 "not in PREFERRED_DAYS" "MOCK TELEGRAM" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_DAYS=SAT "${TG[@]}"
+check "telegram: not configured sends nothing"    0 "Class booked successfully" "MOCK TELEGRAM" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151
+check "telegram: bad token warns, still succeeds" 0 "Telegram notification failed" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 TELEGRAM_BOT_TOKEN=BADTOKEN TELEGRAM_CHAT_ID=42
 
 exit $fail
