@@ -43,6 +43,8 @@ check "no wait outside the window"                0 "Booking for 2026-12-01" "Wa
 check "signed-out cookies fail before booking"   1 "Login Required" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=anon
 check "no membership warns"                       0 "no active membership" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=nomember DRY_RUN=true
 check "center with no matching classes"           1 "No bookable HRX WORKOUT" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=42
+check "exact times first, then rest of range"     0 "MOCK POST /api/cult/class/5/book" "class/6/" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_SLOTS="19:00:00,18:00:00,17:00:00-23:00:00"
+check "falls back to range when priorities empty" 0 "MOCK POST /api/cult/class/6/book" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_SLOTS="19:00:00,20:00:00,17:00:00-23:00:00"
 TG=(TELEGRAM_BOT_TOKEN=tok TELEGRAM_CHAT_ID=42)
 check "telegram: booked"                          0 "MOCK TELEGRAM chat=42 ✅ Booked: HRX WORKOUT, Wed, 2 Dec 6:00 PM at Cult Test Center" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_SLOTS="17:30-23:00" "${TG[@]}"
 check "telegram: waitlisted"                      0 "MOCK TELEGRAM chat=42 ⏳ Waitlisted" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=full "${TG[@]}"
