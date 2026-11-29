@@ -13,7 +13,7 @@ fail=0
 # check <name> <expected exit> <must contain> <must NOT contain> -- env assignments...
 check() {
     local name=$1 want=$2 has=$3 hasnt=$4; shift 5
-    out=$(env -i PATH="$PATH" HOME="$HOME" "$@" node -r ./test/mock-fetch.js index.js 2>&1); code=$?
+    out=$(env -i PATH="$PATH" HOME="$HOME" "$@" node -r ./test/mock-fetch.js "${SCRIPT:-index.js}" 2>&1); code=$?
     if [ "$code" != "$want" ] || ! grep -qF -- "$has" <<<"$out" || { [ -n "$hasnt" ] && grep -qF -- "$hasnt" <<<"$out"; }; then
         echo "FAIL: $name (exit $code, want $want)"; echo "$out" | sed 's/^/    /'; fail=1
     else
@@ -58,5 +58,23 @@ check "telegram: run link included"               0 "| https://github.com/me/cul
 check "telegram: quiet on skipped weekend"        0 "not in PREFERRED_DAYS" "MOCK TELEGRAM" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_DAYS=SAT "${TG[@]}"
 check "telegram: not configured sends nothing"    0 "Class booked successfully" "MOCK TELEGRAM" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151
 check "telegram: bad token warns, still succeeds" 0 "Telegram notification failed" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 TELEGRAM_BOT_TOKEN=BADTOKEN TELEGRAM_CHAT_ID=42
+
+# ---- check-focus.js (muscle-focus warnings). The mock's booked class is Yoga, Wed 2 Dec 8:00 AM, cancel by 7:00 AM.
+STATE=$(mktemp -d)/warned.json
+F=(CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=booked BLOCKED_FOCUS="Back,Chest" FOCUS_STATE_FILE="$STATE" FAKE_NOW=2026-12-01T20:00:00+05:30 "${TG[@]}")
+export SCRIPT=check-focus.js
+check "focus: warns on chest day"                 0 "MOCK TELEGRAM chat=42 ⚠️ Chest & Triceps day: Yoga, Wed, 2 Dec 8:00 AM at Cult Test Center. | Cancel in the cult.fit app by 7:00 AM" "" -- "${F[@]}"
+check "focus: lists moves"                         0 "Moves: Bench Press, Push-ups" "" -- "${F[@]}" FOCUS_STATE_FILE="$STATE.2"
+check "focus: does not warn twice"                0 "Already warned" "MOCK TELEGRAM" -- "${F[@]}"
+check "focus: quiet on other focus"               0 'focus "Legs". OK.' "MOCK TELEGRAM" -- "${F[@]}" MOCK_FOCUS=Legs FOCUS_STATE_FILE="$STATE.3"
+check "focus: case-insensitive match"             0 "MOCK TELEGRAM chat=42 ⚠️ upper BACK day" "" -- "${F[@]}" MOCK_FOCUS="upper BACK" FOCUS_STATE_FILE="$STATE.4"
+check "focus: plan not published yet"             0 "workout plan not published yet" "MOCK TELEGRAM" -- "${F[@]}" MOCK_FOCUS=none FOCUS_STATE_FILE="$STATE.5"
+check "focus: too late to cancel, no warning"     0 "deadline (7:00 AM) has passed" "MOCK TELEGRAM" -- "${F[@]}" FAKE_NOW=2026-12-02T07:30:00+05:30 FOCUS_STATE_FILE="$STATE.6"
+check "focus: past class ignored"                 0 "Upcoming bookings at Cult Test Center: 0" "MOCK TELEGRAM" -- "${F[@]}" FAKE_NOW=2026-12-03T09:00:00+05:30 FOCUS_STATE_FILE="$STATE.7"
+check "focus: no bookings, nothing sent"          0 "Upcoming bookings at Cult Test Center: 0" "MOCK TELEGRAM" -- "${F[@]}" MOCK_SCENARIO=available FOCUS_STATE_FILE="$STATE.8"
+check "focus: not configured does nothing"        0 "BLOCKED_FOCUS is not set" "MOCK TELEGRAM" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=booked "${TG[@]}"
+check "focus: expired login fails"                1 "Login Required" "MOCK TELEGRAM" -- "${F[@]}" MOCK_SCENARIO=anon
+check "focus: never books or cancels"             0 "Sent 1 warning" "MOCK POST" -- "${F[@]}" FOCUS_STATE_FILE="$STATE.9"
+unset SCRIPT
 
 exit $fail

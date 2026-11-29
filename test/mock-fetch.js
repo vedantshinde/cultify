@@ -49,6 +49,15 @@ global.fetch = async (url, opts) => {
     const cookie = opts.headers.Cookie || '';
     if (scenario === 'expired' || !cookie.includes('at=TESTTOKEN')) return reply(401, { message: 'Login Required!' });
 
+    if (u.hostname === 'next.cult.fit' && u.pathname === '/fitness/class-details') {
+        const focus = process.env.MOCK_FOCUS || 'Chest & Triceps';
+        const widgets = [{ widgetType: 'FORMAT_SUMMARY_WIDGET' }];
+        if (focus !== 'none') widgets.push({ widgetType: 'WOD_INFO_WIDGET_V2', focus, mainWorkoutInfo: [{ workoutComponents: [{ title: 'Bench Press' }, { title: 'Push-ups' }] }] });
+        return reply(200, { ok: true, data: { widgets } });
+    }
+    if (opts.method !== 'POST' && /^\/api\/cult\/class\/\d+$/.test(u.pathname)) {
+        return reply(200, { id: u.pathname.split('/').pop(), bookingCancellationLimit: 60, dropoutStartTime: '07:00:00' });
+    }
     if (u.pathname === '/api/user/status') {
         const anon = scenario === 'anon';
         return reply(200, { user: { userId: anon ? '0' : '123', isNotLoggedIn: anon }, activeMembershipPresent: scenario !== 'nomember' });

@@ -1,0 +1,51 @@
+name: Check Class Focus
+
+on:
+  schedule:
+    # UTC. 02:30, 06:30, 10:30, 14:30 UTC = 8 AM, 12 PM, 4 PM, 8 PM IST.
+    # cult.fit publishes each class's workout plan about a day ahead; several checks
+    # catch it before the free-cancel deadline (60 min before class).
+    - cron: '30 2,6,10,14 * * *'
+  workflow_dispatch:
+
+jobs:
+  check-focus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install
+
+      # Remembers which classes were already warned about, so each warning is sent once.
+      - name: Restore warning history
+        uses: actions/cache/restore@v4
+        with:
+          path: .focus-state
+          key: focus-state-${{ github.run_id }}
+          restore-keys: focus-state-
+
+      - name: Check booked classes
+        env:
+          CURL_COMMAND: ${{ secrets.CURL_COMMAND }}
+          PREFERRED_CENTER: ${{ secrets.PREFERRED_CENTER }}
+          BLOCKED_FOCUS: ${{ secrets.BLOCKED_FOCUS }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: bun check-focus.js
+
+      - name: Save warning history
+        if: always()
+        continue-on-error: true   # nothing to save when the check exits early
+        uses: actions/cache/save@v4
+        with:
+          path: .focus-state
+          key: focus-state-${{ github.run_id }}
