@@ -270,11 +270,17 @@ async function main() {
     const slots = expandSlots(day);
     debug("Slots to try, in order:", slots.join(', ') || '(none)');
 
-    for (const slot of slots) {
-        const found = getSlots(day, slot);
-        if (found.length === 0) continue;
+    // A free seat at any preferred time beats a waitlist spot, even at a higher-priority time.
+    // Waitlists are a fallback, tried in the same slot priority order.
+    const candidates = slots.flatMap(slot => getSlots(day, slot).map(c => ({ slot, c })));
+    const pick = candidates.find(x => x.c.state === 'AVAILABLE') || candidates[0];
 
-        const c = found[0];
+    if (pick) {
+        const { slot, c } = pick;
+        const skipped = candidates.filter(x => x !== pick && x.c.state === 'WAITLIST_AVAILABLE' && slots.indexOf(x.slot) < slots.indexOf(slot));
+        if (c.state === 'AVAILABLE' && skipped.length) {
+            console.log(`Skipping waitlist at ${skipped.map(x => x.slot).join(', ')}: a seat is free at ${slot}.`);
+        }
         if (c.state === 'WAITLIST_AVAILABLE') {
             const n = (c.waitlistInfo && c.waitlistInfo.waitlistedUserCount) || 0;
             console.log(`Found ${c.workoutName} at ${slot} on ${date}: full, joining waitlist (${n} ahead)`);
