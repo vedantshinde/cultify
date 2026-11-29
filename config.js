@@ -78,4 +78,33 @@ config.enableWaitlist = (process.env.ENABLE_WAITLIST || "").trim().toLowerCase()
 config.debug = truthy(process.env.DEBUG);
 config.dryRun = truthy(process.env.DRY_RUN);
 
+// Only book when the target date falls on one of these days (e.g. "MON,TUE,WED,THU,FRI"). Empty = every day.
+const DAY_NAMES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+config.preferredDays = (process.env.PREFERRED_DAYS || "")
+    .split(',').map(s => s.trim().toUpperCase()).filter(Boolean)
+    .map(s => DAY_NAMES.find(d => s === d || s === { SUN: 'SUNDAY', MON: 'MONDAY', TUE: 'TUESDAY', WED: 'WEDNESDAY', THU: 'THURSDAY', FRI: 'FRIDAY', SAT: 'SATURDAY' }[d]) || s);
+const badDays = config.preferredDays.filter(d => !DAY_NAMES.includes(d));
+if (badDays.length) {
+    console.error(`PREFERRED_DAYS has unknown day(s): ${badDays.join(', ')}. Use MON,TUE,WED,THU,FRI,SAT,SUN.`);
+    process.exit(1);
+}
+
+// Some forks needed a city cookie because GitHub's servers are outside India.
+if (process.env.PREFERRED_CITY && !/(^|;\s*)city=/.test(config.cookies)) {
+    config.cookies += `; city=${process.env.PREFERRED_CITY.trim()}`;
+}
+
+// Booking-window wait: when the run starts shortly before cult.fit opens the next day's
+// schedule (~10:00 PM IST), poll until that new day appears instead of booking an older one.
+const hms = (v, d) => {
+    const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec((v || d).trim());
+    if (!m) { console.error(`Bad time "${v}", expected HH:MM:SS`); process.exit(1); }
+    return (+m[1]) * 3600 + (+m[2]) * 60 + (+(m[3] || 0));
+};
+config.waitForNewDay = truthy(process.env.WAIT_FOR_NEW_DAY);
+config.windowOpen = hms(process.env.WINDOW_OPEN, '22:00:00');   // IST
+config.waitUntil = hms(process.env.WAIT_UNTIL, '22:20:00');     // IST, give up waiting after this
+config.waitLeadMinutes = parseFloat(process.env.WAIT_LEAD_MINUTES || '45');
+config.pollSeconds = parseFloat(process.env.POLL_SECONDS || '10');
+
 module.exports = config;

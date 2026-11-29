@@ -2,9 +2,10 @@ name: Auto Book Cult Class
 
 on:
   schedule:
-    # UTC. 16:35 UTC = 10:05 PM IST. Set this a few minutes after cult.fit opens
-    # bookings for your center (GitHub can start scheduled runs several minutes late).
-    - cron: '35 16 * * *'
+    # UTC. 16:20 UTC = 9:50 PM IST. cult.fit opens the next day's classes at ~10:00 PM IST.
+    # Starting early lets the script wait for the opening (see WAIT_FOR_NEW_DAY) despite
+    # GitHub often starting scheduled runs several minutes late.
+    - cron: '20 16 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -15,7 +16,7 @@ on:
 jobs:
   book-class:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 45
 
     steps:
       - name: Checkout code
@@ -36,6 +37,9 @@ jobs:
           PREFERRED_SLOTS: ${{ secrets.PREFERRED_SLOTS }}
           PREFERRED_WORKOUT: ${{ secrets.PREFERRED_WORKOUT }}
           ENABLE_WAITLIST: ${{ secrets.ENABLE_WAITLIST }}
+          PREFERRED_DAYS: ${{ secrets.PREFERRED_DAYS }}
+          PREFERRED_CITY: ${{ secrets.PREFERRED_CITY }}
           DEBUG: ${{ secrets.DEBUG }}
+          WAIT_FOR_NEW_DAY: ${{ github.event_name == 'schedule' && 'true' || 'false' }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
         run: bun index.js

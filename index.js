@@ -68,6 +68,67 @@ function hasBookingForDate(day) {
     );
 }
 
+// PREFERRED_SLOTS entries are exact times ("18:00:00") or ranges ("17:30:00-21:00:00").
+// A range expands to every slot the day has within it, earliest first.
+function expandSlots(day) {
+    const toSec = t => { const [h, m, s] = String(t).split(':').map(Number); return h * 3600 + m * 60 + (s || 0); };
+    const dayTimes = [...new Set(((day && day.classByTimeList) || []).map(t => t.id))]
+        .sort((a, b) => toSec(a) - toSec(b));
+    const out = [];
+    for (const entry of PREFERRED_SLOTS) {
+        const range = /^(\d{1,2}:\d{2}(?::\d{2})?)\s*-\s*(\d{1,2}:\d{2}(?::\d{2})?)$/.exec(entry);
+        const times = range
+            ? dayTimes.filter(t => toSec(t) >= toSec(range[1]) && toSec(t) <= toSec(range[2]))
+            : [entry];
+        for (const t of times) if (!out.includes(t)) out.push(t);
+    }
+    return out;
+}
+
+const sleep = s => new Promise(r => setTimeout(r, s * 1000));
+const istSeconds = () => { const d = new Date(Date.now() + 5.5 * 3600 * 1000); return d.getUTCHours() * 3600 + d.getUTCMinutes() * 60 + d.getUTCSeconds(); };
+const lastDay = classes => classes.days[classes.days.length - 1].id;
+const fmt = s => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`;
+
+function checkSchedule(classes) {
+    if (!classes || typeof classes !== 'object' || !Array.isArray(classes.days) || !classes.days.length || !classes.classByDateMap) {
+        debug("Top-level keys:", classes && typeof classes === 'object' ? Object.keys(classes) : typeof classes);
+        throw new Error(
+            "Unexpected response from cult.fit (no class schedule). Either your session expired " +
+            "(copy a fresh cURL into CURL_COMMAND) or cult.fit changed its API."
+        );
+    }
+    return classes;
+}
+
+const fetchClasses = async () => checkSchedule(await makeAPICall(URI.GET_CLASSES, 'GET'));
+
+// If we're just before the window opens, wait for the newly opened day to show up.
+async function waitForNewDay(classes) {
+    const now = istSeconds();
+    if (!config.waitForNewDay || now >= config.windowOpen || now < config.windowOpen - config.waitLeadMinutes * 60) {
+        return classes;
+    }
+    const before = lastDay(classes);
+    console.log(`Latest open day is ${before}. Waiting for the next day to open (~${fmt(config.windowOpen)} IST, giving up at ${fmt(config.waitUntil)} IST)...`);
+    while (istSeconds() < config.waitUntil) {
+        await sleep(config.pollSeconds);
+        try {
+            classes = await fetchClasses();
+        } catch (e) {
+            if (e.status === 401 || e.status === 403) throw e;
+            console.log(`Retrying after error: ${e.message}`);
+            continue;
+        }
+        if (lastDay(classes) !== before) {
+            console.log(`${lastDay(classes)} is open.`);
+            return classes;
+        }
+    }
+    console.log(`No new day opened by ${fmt(config.waitUntil)} IST; using ${before}.`);
+    return classes;
+}
+
 function getSlots(day, slot) {
     const matches = allCenterClasses(day)
         .filter(x => x.slot == slot && x.center.centerId == PREFERRED_CENTER)
@@ -106,15 +167,7 @@ async function makeAPICall(path, method, body) {
 }
 
 async function main() {
-    const classes = await makeAPICall(URI.GET_CLASSES, 'GET');
-
-    if (!classes || typeof classes !== 'object' || !Array.isArray(classes.days) || !classes.classByDateMap) {
-        debug("Top-level keys:", classes && typeof classes === 'object' ? Object.keys(classes) : typeof classes);
-        throw new Error(
-            "Unexpected response from cult.fit (no class schedule). Either your session expired " +
-            "(copy a fresh cURL into CURL_COMMAND) or cult.fit changed its API."
-        );
-    }
+    let classes = await fetchClasses();
     debug("Top-level keys:", Object.keys(classes));
     debug("Days:", classes.days.map(d => d.id).join(', '));
 
@@ -126,9 +179,17 @@ async function main() {
         return;
     }
 
-    const date = classes.days[classes.days.length - 1].id;
+    classes = await waitForNewDay(classes);
+
+    const date = lastDay(classes);
     const day = classes.classByDateMap[date];
-    console.log(`Booking for ${date} at center ${PREFERRED_CENTER}: ${PREFERRED_WORKOUT}, slots ${PREFERRED_SLOTS.join(', ')}, waitlist ${ENABLE_WAITLIST ? 'on' : 'off'}`);
+    const weekday = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][new Date(`${date}T00:00:00Z`).getUTCDay()];
+    console.log(`Booking for ${date} (${weekday}) at center ${PREFERRED_CENTER}: ${PREFERRED_WORKOUT}, slots ${PREFERRED_SLOTS.join(', ')}, waitlist ${ENABLE_WAITLIST ? 'on' : 'off'}`);
+
+    if (config.preferredDays.length && !config.preferredDays.includes(weekday)) {
+        console.log(`${weekday} is not in PREFERRED_DAYS (${config.preferredDays.join(',')}). Nothing to book.`);
+        return;
+    }
 
     if (!day) throw new Error(`No schedule returned for ${date}.`);
 
@@ -137,7 +198,10 @@ async function main() {
         return;
     }
 
-    for (const slot of PREFERRED_SLOTS) {
+    const slots = expandSlots(day);
+    debug("Slots to try, in order:", slots.join(', ') || '(none)');
+
+    for (const slot of slots) {
         const found = getSlots(day, slot);
         if (found.length === 0) continue;
 
