@@ -12,6 +12,10 @@ on:
         description: 'Find the class but do not book it'
         type: boolean
         default: true
+      date:
+        description: 'Book this date instead of the newest day (YYYY-MM-DD, optional)'
+        type: string
+        default: ''
 
 jobs:
   book-class:
@@ -43,5 +47,6 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           WAIT_FOR_NEW_DAY: ${{ github.event_name == 'schedule' && 'true' || 'false' }}
+          TARGET_DATE: ${{ github.event_name == 'workflow_dispatch' && inputs.date || '' }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
         run: bun index.js

@@ -246,15 +246,18 @@ async function main() {
     let classes = await fetchClasses();
     debug("Schedule:", classes.title || '', "days:", classes.days.map(d => d.id).join(', '));
 
-    classes = await waitForNewDay(classes);
+    if (!config.targetDate) classes = await waitForNewDay(classes);
 
-    const date = lastDay(classes);
+    const date = config.targetDate || lastDay(classes);
+    if (config.targetDate && !classes.classByDateMap[date]) {
+        throw new Error(`${date} is not open for booking at this center. Open days: ${classes.days.map(d => d.id).join(', ')}.`);
+    }
     const day = classes.classByDateMap[date];
     const where = String(classes.title || `center ${PREFERRED_CENTER}`).trim();
     const weekday = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][new Date(`${date}T00:00:00Z`).getUTCDay()];
     console.log(`Booking for ${date} (${weekday}) at center ${PREFERRED_CENTER}: ${PREFERRED_WORKOUT}, slots ${PREFERRED_SLOTS.join(', ')}, waitlist ${ENABLE_WAITLIST ? 'on' : 'off'}`);
 
-    if (config.preferredDays.length && !config.preferredDays.includes(weekday)) {
+    if (!config.targetDate && config.preferredDays.length && !config.preferredDays.includes(weekday)) {
         console.log(`${weekday} is not in PREFERRED_DAYS (${config.preferredDays.join(',')}). Nothing to book.`);
         return;
     }

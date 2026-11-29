@@ -48,6 +48,12 @@ check "falls back to range when priorities empty" 0 "MOCK POST /api/cult/class/6
 check "seat later beats waitlist at top priority" 0 "MOCK POST /api/cult/class/6/book" "class/3/" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=full PREFERRED_SLOTS="08:00:00,17:00:00-23:00:00"
 check "logs skipped waitlist"                     0 "Skipping waitlist at 08:00:00: a seat is free at 17:00:00" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=full PREFERRED_SLOTS="08:00:00,17:00:00-23:00:00" DRY_RUN=true
 check "waitlist used when no seat anywhere"       0 "MOCK POST /api/cult/class/3/book" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=full PREFERRED_SLOTS="08:00:00,09:00:00"
+check "target date: books that day"              0 "MOCK POST /api/cult/class/5/book" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 TARGET_DATE=2026-12-02 PREFERRED_SLOTS="17:30-23:00"
+check "target date: ignores PREFERRED_DAYS"       0 "MOCK POST /api/cult/class/3/book" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 TARGET_DATE=2026-12-02 PREFERRED_DAYS=SAT
+check "target date: older day, not the newest"    1 "No bookable HRX WORKOUT class at your slots on 2026-12-01" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 TARGET_DATE=2026-12-01
+check "target date: day not open"                 1 "2026-12-09 is not open for booking" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 TARGET_DATE=2026-12-09
+check "target date: bad format rejected"          1 "TARGET_DATE must look like" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 TARGET_DATE=tomorrow
+check "target date: no wait even if enabled"      0 "Booking for 2026-12-02" "Waiting" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 TARGET_DATE=2026-12-02 MOCK_SCENARIO=opening WAIT_FOR_NEW_DAY=true WINDOW_OPEN=23:59:59 WAIT_UNTIL=23:59:59 WAIT_LEAD_MINUTES=1440
 TG=(TELEGRAM_BOT_TOKEN=tok TELEGRAM_CHAT_ID=42)
 check "telegram: booked"                          0 "MOCK TELEGRAM chat=42 ✅ Booked: HRX WORKOUT, Wed, 2 Dec 6:00 PM at Cult Test Center" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 PREFERRED_SLOTS="17:30-23:00" "${TG[@]}"
 check "telegram: waitlisted"                      0 "MOCK TELEGRAM chat=42 ⏳ Waitlisted" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=full "${TG[@]}"

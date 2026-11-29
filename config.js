@@ -107,4 +107,12 @@ config.waitUntil = hms(process.env.WAIT_UNTIL, '22:20:00');     // IST, give up 
 config.waitLeadMinutes = parseFloat(process.env.WAIT_LEAD_MINUTES || '45');
 config.pollSeconds = parseFloat(process.env.POLL_SECONDS || '10');
 
+// Optional: book this date (YYYY-MM-DD) instead of the newest open day. Used for manual test runs.
+// It skips the booking-window wait and PREFERRED_DAYS, since the date was chosen on purpose.
+config.targetDate = (process.env.TARGET_DATE || "").trim() || null;
+if (config.targetDate && !/^\d{4}-\d{2}-\d{2}$/.test(config.targetDate)) {
+    console.error(`TARGET_DATE must look like 2026-12-01, got "${config.targetDate}".`);
+    process.exit(1);
+}
+
 module.exports = config;
