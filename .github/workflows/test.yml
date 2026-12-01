@@ -14,3 +14,4 @@ jobs:
           node-version: 20
       - run: npm install --no-audit --no-fund
       - run: bash test/run.sh
+      - run: node --test test/*.test.js

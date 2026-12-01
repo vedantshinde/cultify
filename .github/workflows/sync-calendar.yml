@@ -1,0 +1,67 @@
+name: Sync Cult Calendar
+
+on:
+  workflow_call:
+    secrets:
+      CURL_COMMAND:
+        required: true
+      PREFERRED_CENTER:
+        required: true
+      PREFERRED_CITY:
+        required: false
+      GOOGLE_CALENDAR_ID:
+        required: false
+      GOOGLE_OAUTH_CLIENT_ID:
+        required: false
+      GOOGLE_OAUTH_CLIENT_SECRET:
+        required: false
+      GOOGLE_OAUTH_REFRESH_TOKEN:
+        required: false
+      GOOGLE_CONFLICT_CALENDAR_IDS:
+        required: false
+  workflow_dispatch:
+    inputs:
+      calendar_dry_run:
+        description: 'Check Cult bookings without contacting Google Calendar'
+        type: boolean
+        default: true
+  schedule:
+    # Recheck app changes and recover failed syncs at 08:43, 13:43, 18:43 and 22:43 IST.
+    - cron: '13 3,8,13,17 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    if: ${{ vars.CULT_CALENDAR_ENABLED == 'true' || inputs.calendar_dry_run == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: cult-calendar-sync
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - name: Reconcile upcoming bookings
+        env:
+          CURL_COMMAND: ${{ secrets.CURL_COMMAND }}
+          PREFERRED_CENTER: ${{ secrets.PREFERRED_CENTER }}
+          PREFERRED_CITY: ${{ secrets.PREFERRED_CITY }}
+          GOOGLE_CALENDAR_ID: ${{ secrets.GOOGLE_CALENDAR_ID }}
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
+          GOOGLE_CONFLICT_CALENDAR_IDS: ${{ secrets.GOOGLE_CONFLICT_CALENDAR_IDS }}
+          CULT_CALENDAR_ENABLED: ${{ vars.CULT_CALENDAR_ENABLED }}
+          CALENDAR_DRY_RUN: ${{ inputs.calendar_dry_run && 'true' || 'false' }}
+          DOTENV_CONFIG_QUIET: 'true'
+        run: |
+          if [[ "$CALENDAR_DRY_RUN" == true ]]; then
+            bun sync-calendar.js --dry-run
+          else
+            bun sync-calendar.js
+          fi

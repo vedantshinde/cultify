@@ -312,6 +312,31 @@ The run waits for the opening (up to 10:20 PM IST), books, and sends the Telegra
 
 **Fallback.** The workflow's own GitHub schedule (`20 16 * * *`, 9:50 PM IST) is kept as a safety net. It will usually start hours late. When it finds you already have a class that day it does nothing and stays silent. If the external trigger failed, it still books whatever is left. One side effect: if you cancel a class the same night it was booked, before the late run starts, the late run books it again.
 
+## Google Calendar sync (optional)
+
+The **Sync Cult Calendar** workflow copies upcoming, confirmed bookings at `PREFERRED_CENTER` to a dedicated Google Calendar. It checks the read-only Cult schedule after live booking runs and on its own schedule. The existing booking workflow continues to handle booking. A Calendar retry runs only the sync workflow.
+
+### Setup
+
+1. Create or select a dedicated Google Calendar. In Calendar settings, copy its **Calendar ID** under **Integrate calendar**.
+2. Enable the [Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) in your Google Cloud project. Configure a Google OAuth web client with `https://developers.google.com/oauthplayground` as an authorized redirect URI. In the [OAuth Playground](https://developers.google.com/oauthplayground), select **Use your own OAuth credentials**, authorize `https://www.googleapis.com/auth/calendar.events.owned`, and exchange the authorization code for a refresh token. Include `https://www.googleapis.com/auth/calendar.events.freebusy` if enabling conflict checks. An External consent screen in Testing issues Calendar refresh tokens that expire after seven days. Use a durable consent configuration for recurring sync. [Google OAuth guide](https://developers.google.com/identity/protocols/oauth2#expiration) · [Calendar scopes](https://developers.google.com/workspace/calendar/api/auth)
+3. Add the following as **GitHub Actions secrets**. Keep all credentials out of the repository and workflow logs.
+
+   | Secret | Value |
+   | --- | --- |
+   | `GOOGLE_CALENDAR_ID` | Dedicated destination calendar ID |
+   | `GOOGLE_OAUTH_CLIENT_ID` | OAuth client ID |
+   | `GOOGLE_OAUTH_CLIENT_SECRET` | OAuth client secret |
+   | `GOOGLE_OAUTH_REFRESH_TOKEN` | Refresh token from your authorization |
+   | `GOOGLE_CONFLICT_CALENDAR_IDS` | Optional comma-separated calendar IDs to check for busy times, such as `primary` and a work calendar |
+
+4. Run **Sync Cult Calendar** with **calendar_dry_run** checked. This reads Cult and reports counts without contacting Google. Verify a known future booking contributes to `bookings` and `missingDetails` is zero. If Cult omits both the exact end time and an explicit duration in minutes, the booking contributes to `missingDetails` and is skipped.
+5. Set the Actions **variable** `CULT_CALENDAR_ENABLED` to `true` and run **Sync Cult Calendar** with the dry-run box unchecked. Verify the first class in the dedicated calendar. This also enables the post-booking and scheduled sync paths.
+
+Sync identifies its events by a stable class ID and private ownership metadata. It leaves existing manual imports untouched. It updates verified class details and cancels a future owned event only when Cult explicitly shows the exact class as unbooked in an account-bound response. The current centre schedule can omit account identity, so allow for manual Calendar cleanup when you cancel in the Cult app. Expired sessions, failed reads, and classes missing from a centre's visible schedule leave existing events in place. Calendar conflicts are flagged from the supplied calendars' busy windows. Travel is included when it is already represented by a busy window on a calendar you supply.
+
+If a run reports missing details, an unresolved event, or a Calendar error, rerun **Sync Cult Calendar** after resolving it. To pause live writes, set `CULT_CALENDAR_ENABLED` to `false`.
+
 ## Expected Output
 
 When checking workflow logs in Actions tab, you'll see:
