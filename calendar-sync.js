@@ -113,7 +113,7 @@ function desiredEvent(booking, owner, id, hasConflict) {
         end: { dateTime: booking.end },
         location: booking.location,
         visibility: 'private',
-        reminders: { useDefault: false },
+        reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 0 }] },
         extendedProperties: { private: { cultifyOwner: owner, cultifyClassId: booking.classId } },
     };
     if (hasConflict) event.description = CONFLICT_NOTE;
@@ -132,8 +132,11 @@ function eventUpdates(event, desired, hasConflict) {
         }
     }
 
-    if (event.reminders?.useDefault !== false || event.reminders.overrides?.length) {
-        updates.reminders = { useDefault: false, overrides: [] };
+    const overrides = event.reminders?.overrides;
+    const [reminder] = desired.reminders.overrides;
+    if (event.reminders?.useDefault !== false || overrides?.length !== 1 ||
+            overrides[0]?.method !== reminder.method || overrides[0]?.minutes !== reminder.minutes) {
+        updates.reminders = desired.reminders;
     }
 
     if (hasConflict !== null) {

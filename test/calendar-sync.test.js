@@ -47,7 +47,7 @@ async function run(calendar, changes = {}) {
     return syncCalendar({ snapshot, calendar, now, ...changes });
 }
 
-test('projects a future booking to one private event with a stable ID and no reminders', async () => {
+test('projects a future booking to one private event with a stable ID and a start-time reminder', async () => {
     const calendar = fakeCalendar();
     assert.equal((await run(calendar)).created, 1);
     const [event] = calendar.events.values();
@@ -58,7 +58,7 @@ test('projects a future booking to one private event with a stable ID and no rem
     assert.equal(event.location, 'Test Centre');
     assert.equal(event.visibility, 'private');
     assert.equal(event.status, 'confirmed');
-    assert.deepEqual(event.reminders, { useDefault: false });
+    assert.deepEqual(event.reminders, { useDefault: false, overrides: [{ method: 'popup', minutes: 0 }] });
     assert.ok(!(event.attendees?.length));
     assert.notEqual(event.extendedProperties.private.cultifyOwner, snapshot.accountId);
     assert.equal(event.extendedProperties.private.cultifyClassId, 'class-a');
@@ -78,13 +78,19 @@ test('patches only changed managed fields and preserves unrelated event details'
     event.colorId = '8';
     event.description = 'Personal note';
     event.extendedProperties.private.other = 'keep';
+    event.reminders = { useDefault: false };
 
     const revised = { ...booking, title: 'Pilates', location: 'Updated Centre' };
     const result = await run(calendar, { snapshot: { ...snapshot, bookings: [revised] } });
 
     assert.equal(result.updated, 1);
     assert.deepEqual(calendar.mutations.at(-1), {
-        patch: event.id, updates: { summary: 'Pilates', location: 'Updated Centre' },
+        patch: event.id,
+        updates: {
+            summary: 'Pilates',
+            location: 'Updated Centre',
+            reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 0 }] },
+        },
     });
     assert.equal(event.colorId, '8');
     assert.equal(event.description, 'Personal note');
