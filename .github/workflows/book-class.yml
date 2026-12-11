@@ -61,6 +61,11 @@ jobs:
           ENABLE_WAITLIST: ${{ secrets.ENABLE_WAITLIST }}
           PREFERRED_DAYS: ${{ secrets.PREFERRED_DAYS }}
           BLOCKED_DATES: ${{ vars.BLOCKED_DATES }}
+          CULT_CALENDAR_BLOCKS_ENABLED: ${{ vars.CULT_CALENDAR_BLOCKS_ENABLED }}
+          GOOGLE_CALENDAR_ID: ${{ secrets.GOOGLE_CALENDAR_ID }}
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           CULTIFY_DATE_STATE_KEY: ${{ secrets.CULTIFY_DATE_STATE_KEY }}
           BOOKING_HISTORY_KEY: ${{ secrets.BOOKING_HISTORY_KEY }}

@@ -314,7 +314,11 @@ The run waits for the opening (up to 10:20 PM IST), books, and sends the Telegra
 
 ### Keep dates free
 
-Set the optional GitHub Actions repository variable `BLOCKED_DATES` to a comma-separated list of permanent blocks. The booking job combines these with the blocks managed by Telegram. Both apply to the class date returned by Cult.fit, including manual runs.
+Set the GitHub Actions repository variable `CULT_CALENDAR_BLOCKS_ENABLED` to `true` to manage blocked dates in the Google Calendar already configured for Cult bookings. Create an **all-day** event named **Cultify block** on that calendar and select the day or date range to block. To unblock the whole range, delete the event. To unblock dates in the middle, shorten the original event and make a second **Cultify block** for the remaining days.
+
+Cultify checks the selected class date against these events before booking. Normal Cult bookings and timed calendar events do not block dates. A calendar read error stops the booking attempt. In calendar mode, the Cult calendar is the source for explicit date blocks.
+
+With calendar mode disabled, the optional repository variable `BLOCKED_DATES` and any Telegram-managed ranges remain available. When moving to calendar mode, first create calendar events for any existing blocks you want to keep, then disable the Telegram commands with `CULTIFY_TELEGRAM_COMMANDS_ENABLED=false`.
 
 #### Manage blocked dates in Telegram
 
@@ -341,7 +345,7 @@ Set the first date block before your next booking run. Once you configure the en
 
 To prevent Cultify from rebooking a date after an app cancellation, add a GitHub Actions repository secret named `BOOKING_HISTORY_KEY` with a random value (for example, from `openssl rand -hex 32`). Keep this key stable when refreshing your Cult login. Live runs remember dates they see booked at your center, plus dates they book or join a waitlist for. Later runs skip these dates, including when an explicit class date is supplied.
 
-GitHub Actions caches hold keyed fingerprints of the dates. Run live bookings on the default branch so they share the same history. If the cache expires, is removed, or fails to save, those dates may be forgotten. For a date cancelled before a live run recorded it, or a date you want to keep free regardless of cache retention, add it to `BLOCKED_DATES`.
+GitHub Actions caches hold keyed fingerprints of the dates. Run live bookings on the default branch so they share the same history. If the cache expires, is removed, or fails to save, those dates may be forgotten. For a date cancelled before a live run recorded it, or a date you want to keep free regardless of cache retention, add a date block in your configured source.
 
 ## Google Calendar sync (optional)
 

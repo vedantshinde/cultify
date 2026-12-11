@@ -1,9 +1,25 @@
 const CALENDAR_API = 'https://www.googleapis.com/calendar/v3';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const REQUEST_TIMEOUT_MS = 10_000;
+const DAY_MS = 24 * 60 * 60_000;
+const IST_OFFSET_MS = 330 * 60_000;
 
 function isObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function calendarDateAtUtcMidnight(date) {
+    if (typeof date !== 'string' || !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(date)) return NaN;
+    const utc = new Date(`${date}T00:00:00Z`);
+    return Number.isFinite(utc.getTime()) && utc.toISOString().slice(0, 10) === date ? utc.getTime() : NaN;
+}
+
+function coversDate(event, day) {
+    if (event?.status === 'cancelled' || typeof event?.summary !== 'string' ||
+            event.summary.trim().toLowerCase() !== 'cultify block') return false;
+    const start = calendarDateAtUtcMidnight(event.start?.date);
+    const end = calendarDateAtUtcMidnight(event.end?.date);
+    return start <= day && day < end;
 }
 
 function encodeId(id) {
@@ -110,6 +126,21 @@ function createGoogleCalendar({
         return request('Google Calendar', url, options, { allowNotFound });
     }
 
+    async function* listEventPages(query) {
+        const seenPageTokens = new Set();
+        for (;;) {
+            const { items = [], nextPageToken } = await requestCalendar(`${eventsUrl}?${query}`, 'GET');
+            if (!Array.isArray(items)) throw new Error('Google Calendar returned an invalid event page');
+            yield items;
+            if (nextPageToken === undefined) return;
+            if (typeof nextPageToken !== 'string' || !nextPageToken || seenPageTokens.has(nextPageToken)) {
+                throw new Error('Google Calendar returned an invalid event page cursor');
+            }
+            seenPageTokens.add(nextPageToken);
+            query.set('pageToken', nextPageToken);
+        }
+    }
+
     return {
         async getEvent(id) {
             return requestCalendar(`${eventsUrl}/${encodeId(id)}`, 'GET', { allowNotFound: true });
@@ -131,23 +162,31 @@ function createGoogleCalendar({
                 timeMin,
             });
             const events = [];
-            const seenPageTokens = new Set();
-            for (;;) {
-                const { items = [], nextPageToken } = await requestCalendar(`${eventsUrl}?${query}`, 'GET');
-                if (!Array.isArray(items)) throw new Error('Google Calendar returned an invalid event page');
+            for await (const items of listEventPages(query)) {
                 for (const event of items) {
                     if (event?.extendedProperties?.private?.cultifyOwner === owner &&
                             event.status !== 'cancelled' && !event.recurringEventId && !event.recurrence?.length) {
                         events.push(event);
                     }
                 }
-                if (nextPageToken === undefined) return events;
-                if (typeof nextPageToken !== 'string' || !nextPageToken || seenPageTokens.has(nextPageToken)) {
-                    throw new Error('Google Calendar returned an invalid event page cursor');
-                }
-                seenPageTokens.add(nextPageToken);
-                query.set('pageToken', nextPageToken);
             }
+            return events;
+        },
+        async hasDateBlock(date) {
+            const day = calendarDateAtUtcMidnight(date);
+            if (!Number.isFinite(day)) throw new Error('Invalid class date for Google Calendar');
+
+            const query = new URLSearchParams({
+                timeMin: new Date(day - IST_OFFSET_MS).toISOString(),
+                timeMax: new Date(day - IST_OFFSET_MS + DAY_MS).toISOString(),
+                showDeleted: 'false',
+                singleEvents: 'true',
+                fields: 'nextPageToken,items(summary,status,start/date,end/date)',
+            });
+            for await (const items of listEventPages(query)) {
+                if (items.some(event => coversDate(event, day))) return true;
+            }
+            return false;
         },
         async getBusy({ calendarIds, timeMin, timeMax }) {
             if (!Array.isArray(calendarIds) || calendarIds.some((id) => typeof id !== 'string' || !id.trim())) {

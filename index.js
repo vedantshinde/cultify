@@ -3,8 +3,21 @@ const config = require('./config');
 const { openBookingHistory } = require('./booking-history');
 const { parseBlockedDateRanges } = require('./blocked-dates');
 const { dateState } = require('./github-date-state');
+const { createGoogleCalendar } = require('./google-calendar');
 
 async function isBlockedDate(date) {
+    if (process.env.CULT_CALENDAR_BLOCKS_ENABLED === 'true') {
+        const credentials = {
+            calendarId: process.env.GOOGLE_CALENDAR_ID,
+            clientId: process.env.GOOGLE_OAUTH_CLIENT_ID,
+            clientSecret: process.env.GOOGLE_OAUTH_CLIENT_SECRET,
+            refreshToken: process.env.GOOGLE_OAUTH_REFRESH_TOKEN
+        };
+        if (Object.values(credentials).some(value => !value?.trim())) {
+            throw new Error('Calendar date blocks require the Google Calendar ID and OAuth credentials.');
+        }
+        return createGoogleCalendar(credentials).hasDateBlock(date);
+    }
     const key = process.env.CULTIFY_DATE_STATE_KEY;
     const telegramRanges = key ? parseBlockedDateRanges(await dateState({
         apiUrl: process.env.GITHUB_API_URL || 'https://api.github.com',
@@ -354,7 +367,10 @@ async function main() {
         } catch (error) {
             const warning = 'Booking succeeded, but its date could not be saved.';
             console.warn(warning, error.message);
-            setReport(`${report.text}\n⚠️ ${warning} Add ${date} to BLOCKED_DATES before cancelling if you want to keep it free.`);
+            const blockInstruction = process.env.CULT_CALENDAR_BLOCKS_ENABLED === 'true'
+                ? `Add an all-day Cultify block on ${date} in your Cult calendar before cancelling.`
+                : `Add ${date} to BLOCKED_DATES before cancelling if you want to keep it free.`;
+            setReport(`${report.text}\n⚠️ ${warning} ${blockInstruction}`);
         }
         return;
     }

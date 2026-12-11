@@ -205,6 +205,76 @@ test('rejects a repeated page cursor instead of listing indefinitely', async () 
     assert.equal(calls.length, 3);
 });
 
+test('finds a date block on a later page of the IST day query', async () => {
+    const { calendar, calls } = mockGoogle(
+        token(),
+        reply({ nextPageToken: 'next+/=' }),
+        reply({ items: [{
+            id: 'block',
+            status: 'confirmed',
+            summary: '  CuLtIfY BlOcK  ',
+            start: { date: '2026-12-31' },
+            end: { date: '2027-01-02' },
+        }] }),
+    );
+
+    assert.equal(await calendar.hasDateBlock('2026-12-31'), true);
+    assert.deepEqual(calls.slice(1).map((call) => call.url.searchParams.get('pageToken')), [null, 'next+/=']);
+    for (const call of calls.slice(1)) {
+        assert.equal(call.url.pathname, eventsPath);
+        assert.equal(call.method, 'GET');
+        assert.equal(Date.parse(call.url.searchParams.get('timeMin')), Date.parse('2026-12-30T18:30:00Z'));
+        assert.equal(Date.parse(call.url.searchParams.get('timeMax')), Date.parse('2026-12-31T18:30:00Z'));
+        assert.equal(call.url.searchParams.get('singleEvents'), 'true');
+        assert.equal(call.url.searchParams.get('showDeleted'), 'false');
+    }
+});
+
+test('covers the interior of an all-day block and excludes its end date', async () => {
+    const block = {
+        id: 'block',
+        summary: 'Cultify block',
+        start: { date: '2026-12-01' },
+        end: { date: '2026-12-03' },
+    };
+    const { calendar } = mockGoogle(token(), reply({ items: [block] }), reply({ items: [block] }));
+
+    assert.equal(await calendar.hasDateBlock('2026-12-02'), true);
+    assert.equal(await calendar.hasDateBlock('2026-12-03'), false);
+});
+
+test('ignores other events that appear in the date block query', async () => {
+    const marker = {
+        summary: 'Cultify block',
+        start: { date: '2026-12-02' },
+        end: { date: '2026-12-03' },
+    };
+    const { calendar } = mockGoogle(token(), reply({ items: [
+        { ...marker, id: 'cancelled', status: 'cancelled' },
+        { ...marker, id: 'ordinary', summary: 'Cultify booking' },
+        { ...marker, id: 'suffix', summary: 'Cultify block for travel' },
+        { ...marker, id: 'next-day', start: { date: '2026-12-03' }, end: { date: '2026-12-04' } },
+        { ...marker, id: 'malformed', end: { date: '2026-12-32' } },
+        { ...marker, id: 'timed', start: { dateTime: '2026-12-02T09:00:00+05:30' },
+            end: { dateTime: '2026-12-02T10:00:00+05:30' } },
+    ] }));
+
+    assert.equal(await calendar.hasDateBlock('2026-12-02'), false);
+});
+
+test('rejects an invalid date before querying Calendar for a date block', async () => {
+    const { calendar, calls } = mockGoogle();
+
+    await assert.rejects(calendar.hasDateBlock('2026-02-30'), /invalid.*date/i);
+    assert.equal(calls.length, 0);
+});
+
+test('reports a Calendar read failure instead of returning an unblocked date', async () => {
+    const { calendar } = mockGoogle(token(), reply({ error: 'test-private-body' }, 503));
+
+    await assert.rejects(calendar.hasDateBlock('2026-12-02'), safeGoogleError(503));
+});
+
 const busyWindow = {
     timeMin: '2026-12-01T09:00:00Z',
     timeMax: '2026-12-01T13:00:00Z',

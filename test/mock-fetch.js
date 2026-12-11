@@ -41,6 +41,17 @@ const reply = (status, obj) => new Response(JSON.stringify(obj), { status, heade
 
 global.fetch = async (url, opts) => {
     const u = new URL(url);
+    if (u.hostname === 'oauth2.googleapis.com') {
+        return reply(200, { access_token: 'calendar-token', expires_in: 3600 });
+    }
+    if (u.hostname === 'www.googleapis.com') {
+        if (scenario === 'calendar-unavailable') return reply(403, { error: 'Calendar unavailable' });
+        return reply(200, { items: scenario === 'calendar-blocked' ? [{
+            summary: 'Cultify block',
+            start: { date: '2026-12-02' },
+            end: { date: '2026-12-03' }
+        }] : [] });
+    }
     if (u.hostname === 'api.telegram.org') {
         const body = JSON.parse(opts.body);
         console.log(`MOCK TELEGRAM chat=${body.chat_id} ${body.text.replace(/\n/g, ' | ')}`);

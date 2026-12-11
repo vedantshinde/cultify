@@ -83,6 +83,10 @@ check "history: reports a storage failure after booking" 0 "Booking succeeded, b
 check "blocked dates: newest day is skipped"          0 "Blocked booking date: 2026-12-02" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 BLOCKED_DATES=2026-12-01..2026-12-02
 check "blocked dates: explicit day is skipped"        0 "Blocked booking date: 2026-12-02" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 BLOCKED_DATES=2026-12-02 TARGET_DATE=2026-12-02
 check "blocked dates: day after range can book"       0 "Class booked successfully" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 BLOCKED_DATES=2026-11-30..2026-12-01
+CAL_BLOCKS=(CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 CULT_CALENDAR_BLOCKS_ENABLED=true GOOGLE_CALENDAR_ID=test@group.calendar.google.com GOOGLE_OAUTH_CLIENT_ID=id GOOGLE_OAUTH_CLIENT_SECRET=secret GOOGLE_OAUTH_REFRESH_TOKEN=refresh)
+check "calendar block: skips explicit class date" 0 "Blocked booking date: 2026-12-02" "MOCK POST" -- "${CAL_BLOCKS[@]}" MOCK_SCENARIO=calendar-blocked TARGET_DATE=2026-12-02
+check "calendar block: removes legacy date blocks in calendar mode" 0 "Class booked successfully" "" -- "${CAL_BLOCKS[@]}" BLOCKED_DATES=2026-12-02
+check "calendar block: unavailable calendar prevents booking" 1 "Booking failed:" "MOCK POST" -- "${CAL_BLOCKS[@]}" MOCK_SCENARIO=calendar-unavailable
 rm -rf "$HISTORY_DIR"
 
 # ---- check-focus.js (muscle-focus warnings). The mock's booked class is Yoga, Wed 2 Dec 8:00 AM, cancel by 7:00 AM.
