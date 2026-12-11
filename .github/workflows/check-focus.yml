@@ -16,7 +16,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -28,7 +28,7 @@ jobs:
 
       # Remembers which classes were already warned about, so each warning is sent once.
       - name: Restore warning history
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: .focus-state
           key: focus-state-${{ github.run_id }}
@@ -46,7 +46,7 @@ jobs:
       - name: Save warning history
         if: always()
         continue-on-error: true   # nothing to save when the check exits early
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: .focus-state
           key: focus-state-${{ github.run_id }}

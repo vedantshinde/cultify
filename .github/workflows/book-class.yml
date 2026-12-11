@@ -35,7 +35,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -46,7 +46,7 @@ jobs:
         run: bun install
 
       - name: Restore booking history
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: .booking-history
           key: cult-booking-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -79,7 +79,7 @@ jobs:
 
       - name: Save booking history
         if: ${{ !cancelled() && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) && hashFiles('.booking-history') != '' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: .booking-history
           key: cult-booking-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
