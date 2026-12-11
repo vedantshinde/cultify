@@ -1,5 +1,4 @@
 require('dotenv').config();
-const { parseBlockedDateRanges } = require('./blocked-dates');
 
 // Matches -H 'name: value' (also -H $'...' and --header), case-insensitive on the header name.
 function headerValue(curlString, name) {
@@ -87,14 +86,6 @@ config.preferredDays = (process.env.PREFERRED_DAYS || "")
 const badDays = config.preferredDays.filter(d => !DAY_NAMES.includes(d));
 if (badDays.length) {
     console.error(`PREFERRED_DAYS has unknown day(s): ${badDays.join(', ')}. Use MON,TUE,WED,THU,FRI,SAT,SUN.`);
-    process.exit(1);
-}
-
-// Block classes whose calendar date falls within any of these inclusive ranges.
-try {
-    config.blockedDateRanges = parseBlockedDateRanges(process.env.BLOCKED_DATES);
-} catch (err) {
-    console.error(err.message);
     process.exit(1);
 }
 
