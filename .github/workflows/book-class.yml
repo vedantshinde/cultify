@@ -27,6 +27,11 @@ jobs:
   book-class:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+    concurrency:
+      group: cultify-booking
+      queue: max
 
     steps:
       - name: Checkout code
@@ -40,6 +45,13 @@ jobs:
       - name: Install dependencies
         run: bun install
 
+      - name: Restore booking history
+        uses: actions/cache/restore@v4
+        with:
+          path: .booking-history
+          key: cult-booking-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: cult-booking-history-v1-
+
       - name: Run booking script
         env:
           CURL_COMMAND: ${{ secrets.CURL_COMMAND }}
@@ -48,6 +60,11 @@ jobs:
           PREFERRED_WORKOUT: ${{ secrets.PREFERRED_WORKOUT }}
           ENABLE_WAITLIST: ${{ secrets.ENABLE_WAITLIST }}
           PREFERRED_DAYS: ${{ secrets.PREFERRED_DAYS }}
+          BLOCKED_DATES: ${{ vars.BLOCKED_DATES }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CULTIFY_DATE_STATE_KEY: ${{ secrets.CULTIFY_DATE_STATE_KEY }}
+          BOOKING_HISTORY_KEY: ${{ secrets.BOOKING_HISTORY_KEY }}
+          BOOKING_HISTORY_FILE: ${{ secrets.BOOKING_HISTORY_KEY != '' && '.booking-history' || '' }}
           PREFERRED_CITY: ${{ secrets.PREFERRED_CITY }}
           DEBUG: ${{ secrets.DEBUG }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -57,6 +74,13 @@ jobs:
           QUIET_IF_BOOKED: ${{ github.event_name == 'schedule' && 'true' || 'false' }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
         run: bun index.js
+
+      - name: Save booking history
+        if: ${{ !cancelled() && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) && hashFiles('.booking-history') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .booking-history
+          key: cult-booking-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
   sync-calendar:
     needs: book-class

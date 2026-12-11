@@ -1,5 +1,19 @@
 "use strict";
 const config = require('./config');
+const { openBookingHistory } = require('./booking-history');
+const { parseBlockedDateRanges } = require('./blocked-dates');
+const { dateState } = require('./github-date-state');
+
+async function isBlockedDate(date) {
+    const key = process.env.CULTIFY_DATE_STATE_KEY;
+    const telegramRanges = key ? parseBlockedDateRanges(await dateState({
+        apiUrl: process.env.GITHUB_API_URL || 'https://api.github.com',
+        repository: process.env.GITHUB_REPOSITORY,
+        token: process.env.GITHUB_TOKEN,
+        key
+    }).read({ allowMissing: false })) : [];
+    return [...config.blockedDateRanges, ...telegramRanges].some(({ start, end }) => start <= date && date <= end);
+}
 
 const CURE_FIT_HOST = "www.cult.fit";
 const URI = {
@@ -71,6 +85,7 @@ async function checkLogin() {
     if (st.activeMembershipPresent === false) {
         console.log("Warning: cult.fit reports no active membership on this account. Booking may fail.");
     }
+    return user.userId == null ? null : String(user.userId);
 }
 
 function hasBookingForDate(day) {
@@ -135,7 +150,7 @@ const fetchClasses = async () =>
     checkSchedule(normalizeCenterSchedule(await makeAPICall(URI.CENTER_CLASSES(PREFERRED_CENTER), 'GET')));
 
 // If we're just before the window opens, wait for the newly opened day to show up.
-async function waitForNewDay(classes) {
+async function waitForNewDay(classes, rememberExistingBookings) {
     const now = istSeconds();
     if (!config.waitForNewDay || now >= config.windowOpen || now < config.windowOpen - config.waitLeadMinutes * 60) {
         return classes;
@@ -151,6 +166,7 @@ async function waitForNewDay(classes) {
             console.log(`Retrying after error: ${e.message}`);
             continue;
         }
+        rememberExistingBookings(classes);
         if (lastDay(classes) !== before) {
             console.log(`${lastDay(classes)} is open.`);
             return classes;
@@ -179,11 +195,13 @@ function getSlots(day, slot) {
     return ok;
 }
 
-async function makeAPICall(path, method, body) {
+async function makeAPICall(path, method, body, { readSuccessBody = true } = {}) {
     const options = { method, headers: commonHeaders };
     if (method === 'POST') options.body = JSON.stringify(body || {});
 
     const response = await fetch(`https://${CURE_FIT_HOST}${path}`, options);
+    if (response.ok && !readSuccessBody) return;
+
     const text = await response.text();
     let data = text;
     try { data = JSON.parse(text); } catch (_) { /* not JSON */ }
@@ -233,7 +251,7 @@ async function notify() {
 }
 
 async function main() {
-    await checkLogin();
+    const accountId = await checkLogin();
 
     if (PREFERRED_CENTER == null || Number.isNaN(PREFERRED_CENTER)) {
         const centers = await listCenters();
@@ -245,12 +263,29 @@ async function main() {
         return;
     }
 
+    const history = openBookingHistory({
+        file: process.env.BOOKING_HISTORY_FILE,
+        key: process.env.BOOKING_HISTORY_KEY,
+        accountId,
+        dryRun: config.dryRun
+    });
+    const rememberExistingBookings = schedule => history?.remember(
+        Object.entries(schedule.classByDateMap)
+            .filter(([, day]) => hasBookingForDate(day))
+            .map(([date]) => date)
+    );
+
     let classes = await fetchClasses();
+    rememberExistingBookings(classes);
     debug("Schedule:", classes.title || '', "days:", classes.days.map(d => d.id).join(', '));
 
-    if (!config.targetDate) classes = await waitForNewDay(classes);
+    if (!config.targetDate) classes = await waitForNewDay(classes, rememberExistingBookings);
 
     const date = config.targetDate || lastDay(classes);
+    if (await isBlockedDate(date)) {
+        console.log(`Blocked booking date: ${date}. Skipping.`);
+        return;
+    }
     if (config.targetDate && !classes.classByDateMap[date]) {
         throw new Error(`${date} is not open for booking at this center. Open days: ${classes.days.map(d => d.id).join(', ')}.`);
     }
@@ -270,6 +305,11 @@ async function main() {
         console.log(`Already booked on ${date}. Skipping.`);
         // Backup scheduled runs find the class an earlier run booked; don't message about that.
         if (!/^(1|true|yes)$/i.test((process.env.QUIET_IF_BOOKED || "").trim())) setReport(`ℹ️ You already have a class on ${prettyDate(date)}, so cultify didn't book another.`);
+        return;
+    }
+
+    if (history?.has(date)) {
+        console.log(`Previously booked on ${date}. Skipping this date.`);
         return;
     }
 
@@ -300,7 +340,7 @@ async function main() {
             setReport(`🧪 Test run (nothing booked): would book ${what}`);
             return;
         }
-        await makeAPICall(URI.BOOK_CLASS(c.id), 'POST', {});
+        await makeAPICall(URI.BOOK_CLASS(c.id), 'POST', {}, { readSuccessBody: false });
         if (c.state === 'WAITLIST_AVAILABLE') {
             const n = (c.waitlistInfo && c.waitlistInfo.waitlistedUserCount) || 0;
             console.log("Joined waitlist successfully!");
@@ -308,6 +348,13 @@ async function main() {
         } else {
             console.log("Class booked successfully!");
             setReport(`✅ Booked: ${what}`);
+        }
+        try {
+            history?.remember([date]);
+        } catch (error) {
+            const warning = 'Booking succeeded, but its date could not be saved.';
+            console.warn(warning, error.message);
+            setReport(`${report.text}\n⚠️ ${warning} Add ${date} to BLOCKED_DATES before cancelling if you want to keep it free.`);
         }
         return;
     }

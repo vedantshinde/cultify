@@ -7,3 +7,5 @@ config.local.js
 bun.lockb
 classes.json
 .focus-state/
+.booking-history
+.booking-history.*.tmp

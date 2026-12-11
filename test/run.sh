@@ -68,6 +68,23 @@ check "telegram: quiet on skipped weekend"        0 "not in PREFERRED_DAYS" "MOC
 check "telegram: not configured sends nothing"    0 "Class booked successfully" "MOCK TELEGRAM" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151
 check "telegram: bad token warns, still succeeds" 0 "Telegram notification failed" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 TELEGRAM_BOT_TOKEN=BADTOKEN TELEGRAM_CHAT_ID=42
 
+HISTORY_DIR=$(mktemp -d)
+H=(CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 BOOKING_HISTORY_FILE="$HISTORY_DIR/dates" BOOKING_HISTORY_KEY=test-history-key)
+check "history: books a fresh date"                   0 "Class booked successfully" "" -- "${H[@]}"
+check "history: skips the date after cancellation"    0 "Previously booked on 2026-12-02" "MOCK POST" -- "${H[@]}" MOCK_SCENARIO=full
+check "history: also checks explicit dates"           0 "Previously booked on 2026-12-02" "MOCK POST" -- "${H[@]}" TARGET_DATE=2026-12-02
+check "history: observes an existing booking"         0 "Already booked" "MOCK POST" -- "${H[@]}" BOOKING_HISTORY_FILE="$HISTORY_DIR/observed" MOCK_SCENARIO=booked
+check "history: remembers an observed booking"        0 "Previously booked on 2026-12-02" "MOCK POST" -- "${H[@]}" BOOKING_HISTORY_FILE="$HISTORY_DIR/observed"
+check "history: dry run does not use up a date"       0 "DRY RUN: would book" "MOCK POST" -- "${H[@]}" BOOKING_HISTORY_FILE="$HISTORY_DIR/dry" DRY_RUN=true
+check "history: live booking after dry run"           0 "Class booked successfully" "" -- "${H[@]}" BOOKING_HISTORY_FILE="$HISTORY_DIR/dry"
+check "history: successful POST survives body error"  0 "Class booked successfully" "" -- "${H[@]}" BOOKING_HISTORY_FILE="$HISTORY_DIR/body" MOCK_SCENARIO=booking-body-error
+check "history: remembers successful POST without body" 0 "Previously booked on 2026-12-02" "MOCK POST" -- "${H[@]}" BOOKING_HISTORY_FILE="$HISTORY_DIR/body"
+check "history: reports a storage failure after booking" 0 "Booking succeeded, but its date could not be saved" "Not booked:" -- "${H[@]}" BOOKING_HISTORY_FILE="$HISTORY_DIR/missing/dates"
+check "blocked dates: newest day is skipped"          0 "Blocked booking date: 2026-12-02" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 BLOCKED_DATES=2026-12-01..2026-12-02
+check "blocked dates: explicit day is skipped"        0 "Blocked booking date: 2026-12-02" "MOCK POST" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 BLOCKED_DATES=2026-12-02 TARGET_DATE=2026-12-02
+check "blocked dates: day after range can book"       0 "Class booked successfully" "" -- CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 BLOCKED_DATES=2026-11-30..2026-12-01
+rm -rf "$HISTORY_DIR"
+
 # ---- check-focus.js (muscle-focus warnings). The mock's booked class is Yoga, Wed 2 Dec 8:00 AM, cancel by 7:00 AM.
 STATE=$(mktemp -d)/warned.json
 F=(CURL_COMMAND="$CHROME" PREFERRED_CENTER=151 MOCK_SCENARIO=booked BLOCKED_FOCUS="Back,Chest" FOCUS_STATE_FILE="$STATE" FAKE_NOW=2026-12-01T20:00:00+05:30 "${TG[@]}")

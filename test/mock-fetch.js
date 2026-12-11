@@ -72,6 +72,9 @@ global.fetch = async (url, opts) => {
     if (u.pathname === '/api/cult/classes') return reply(200, { title: 'Empty', days: [{ id: '2026-12-02' }], classByDateList: [{ id: '2026-12-02', classByTimeList: [] }] });
     if (opts.method === 'POST' && /\/api\/cult\/class\/\d+\/book$/.test(u.pathname)) {
         console.log(`MOCK POST ${u.pathname}`);
+        if (scenario === 'booking-body-error') {
+            return { ok: true, status: 200, text: async () => { throw new Error('Body interrupted'); } };
+        }
         return reply(200, { ok: true });
     }
     return reply(404, { message: `mock: no route for ${opts.method} ${u.pathname}` });

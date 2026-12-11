@@ -310,7 +310,38 @@ Since late August 2026, GitHub has been starting scheduled runs hours late and s
 
 The run waits for the opening (up to 10:20 PM IST), books, and sends the Telegram message.
 
-**Fallback.** The workflow's own GitHub schedule (`20 16 * * *`, 9:50 PM IST) is kept as a safety net. It will usually start hours late. When it finds you already have a class that day it does nothing and stays silent. If the external trigger failed, it still books whatever is left. One side effect: if you cancel a class the same night it was booked, before the late run starts, the late run books it again.
+**Fallback.** The workflow's own GitHub schedule (`20 16 * * *`, 9:50 PM IST) is kept as a safety net. It will usually start hours late. When it finds you already have a class that day it does nothing and stays silent. If the external trigger failed, it can still book an available class.
+
+### Keep dates free
+
+Set the optional GitHub Actions repository variable `BLOCKED_DATES` to a comma-separated list of permanent blocks. The booking job combines these with the blocks managed by Telegram. Both apply to the class date returned by Cult.fit, including manual runs.
+
+#### Manage blocked dates in Telegram
+
+Use the same bot you receive Cultify notifications from. In your private chat with it, send one of these commands:
+
+| Command | Effect |
+| --- | --- |
+| `/block` or `/unblock` | Opens a calendar. Select the start date, navigate to the end date, then tap **Confirm**. |
+| `/block 2026-12-21..2027-01-01,2027-01-10` | Adds a vacation range and a single date. Overlapping or adjacent ranges merge. |
+| `/unblock 2026-12-25..2026-12-26` | Removes December 25 and 26. December 21–24 and December 27–January 1 remain blocked. |
+| `/blocked` | Lists the current blocked dates and ranges. |
+
+After the workflow is on the default branch, configure it under **Settings → Secrets and variables → Actions**:
+
+1. Keep the existing `TELEGRAM_BOT_TOKEN` and private `TELEGRAM_CHAT_ID` secrets. The command handler accepts messages only from that user in their private chat.
+2. Create the branch `cultify-date-settings` from the default branch. Generate a 32-byte encryption key with `openssl rand -hex 32` and save it as the `CULTIFY_DATE_STATE_KEY` Actions secret. Keep the key stable. The workflow uses GitHub Actions’ built-in credential to save encrypted date settings on that branch.
+3. Set the repository variable `CULTIFY_TELEGRAM_COMMANDS_ENABLED` to `true`. The **Cultify Telegram Commands** workflow polls every five minutes when GitHub runs it on schedule. Its manual run can process pending commands or open a picker in the private chat. To seed an existing block, set the temporary `CULTIFY_PENDING_BLOCK` secret to the dates and dispatch with **Apply the pending block secret** checked. Delete the temporary secret after the bot confirms.
+
+Telegram allows only one update consumer per bot. If this bot already has a webhook or poller for another service, integrate the commands into that receiver before enabling this workflow. The notification jobs can continue sending messages while the command workflow polls. The Telegram commands manage only the blocks saved by the bot. A date removed in Telegram can still be blocked by the optional repository variable or by booking history.
+
+Set the first date block before your next booking run. Once you configure the encryption key, booking waits for the bot to initialize its encrypted settings file.
+
+#### Remember previously booked dates
+
+To prevent Cultify from rebooking a date after an app cancellation, add a GitHub Actions repository secret named `BOOKING_HISTORY_KEY` with a random value (for example, from `openssl rand -hex 32`). Keep this key stable when refreshing your Cult login. Live runs remember dates they see booked at your center, plus dates they book or join a waitlist for. Later runs skip these dates, including when an explicit class date is supplied.
+
+GitHub Actions caches hold keyed fingerprints of the dates. Run live bookings on the default branch so they share the same history. If the cache expires, is removed, or fails to save, those dates may be forgotten. For a date cancelled before a live run recorded it, or a date you want to keep free regardless of cache retention, add it to `BLOCKED_DATES`.
 
 ## Google Calendar sync (optional)
 
